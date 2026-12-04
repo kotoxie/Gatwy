@@ -99,6 +99,10 @@ Then open **`https://<YOUR_IP>:7443`** and create your admin account on first la
 | `DATA_DIR` | `/app/data` | Database, certs, recordings, and logs |
 | `TLS_CERT_PATH` / `TLS_KEY_PATH` | *(auto)* | Custom TLS certificate & key paths |
 | `BASE_PATH` | `/` *(root)* | URL path prefix for serving behind a reverse proxy (e.g. `/sys/ftp`). Plain path segments only (`A-Z a-z 0-9 . _ ~ -`); leading/trailing slashes are normalized. |
+| `SFTP_UPLOAD_MAX_BYTES` | `2147483648` *(2 GiB)* | Largest file the SFTP browser uploads, in bytes (plain integer). SFTP uploads are streamed to the host, not buffered in memory. FTP and SMB uploads are still limited to 100 MB. |
+
+> [!NOTE]
+> **Large uploads behind nginx.** Set `client_max_body_size` to at least the largest file you want to allow. By default nginx buffers the whole upload before passing it on, which is fine and keeps slow clients away from Gatwy. If you set `proxy_request_buffering off` (to stream through nginx as well), also raise `client_body_timeout` and `proxy_read_timeout`, and keep `proxy_set_header Host $http_host` so Gatwy's CSRF origin check still matches. Gatwy itself accepts a request for up to 2 hours and aborts an upload that receives no data for 60 seconds.
 
 ### Authentication
 

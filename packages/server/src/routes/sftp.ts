@@ -1,4 +1,4 @@
-import express, { Router, type Request, type Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { Client as SshClient } from 'ssh2';
 import type { SFTPWrapper } from 'ssh2';
 import crypto from 'crypto';
@@ -13,6 +13,10 @@ import { computeFolderSize } from '../services/folderSize.js';
 import { resolveClientIp } from '../services/ip.js';
 import { connectionAccessGuard } from '../middleware/preBodyGuards.js';
 import { connectionAccessWhere } from '../services/permissions.js';
+import { config } from '../config.js';
+import {
+  acquireUploadSlot, streamUpload, UploadFinalizeTimeoutError, UploadIdleTimeoutError, UploadTooLargeError, UPLOAD_IDLE_TIMEOUT_MS,
+} from '../services/sftpUpload.js';
 
 const router = Router();
 router.use(authRequired);
@@ -76,6 +80,9 @@ function connectSftp(conn: ConnRow): Promise<{ ssh: SshClient; sftp: SFTPWrapper
         username: conn.username || 'root',
         ...(privateKey ? { privateKey, passphrase } : { password }),
         readyTimeout: 10000,
+        // Detect a silently dead host (no FIN/RST) in ~30 s so a stuck upload is aborted instead of waiting for its timeouts.
+        keepaliveInterval: 8000,
+        keepaliveCountMax: 3,
         hostVerifier: (key: Buffer) => {
           const fingerprint = crypto.createHash('sha256').update(key).digest('hex');
           if (conn.host_fingerprint) {
@@ -185,41 +192,73 @@ router.get('/:connectionId/download', async (req: Request, res: Response) => {
   }
 });
 
-// POST /:connectionId/upload — upload a file (body is raw buffer)
-// SECURITY: express.raw() here (not at the app level) so the body is only read after
-// router.use(authRequired)/requirePermission and connectionAccessGuard have run.
-router.post('/:connectionId/upload', connectionAccessGuard('sftp', 'ssh'), express.raw({ limit: '100mb', type: '*/*' }), async (req: Request, res: Response) => {
+// POST /:connectionId/upload — upload a file, streamed to the host (the body is never buffered in memory)
+// SECURITY: no body parser runs on this route and the body is only read once authRequired,
+// requirePermission and connectionAccessGuard have passed. Every early rejection below happens
+// before the body is touched and closes the connection, so an unread body is never left behind.
+router.post('/:connectionId/upload', connectionAccessGuard('sftp', 'ssh'), async (req: Request, res: Response) => {
   const userId = req.user!.userId;
-  const conn = getConn(req.params.connectionId as string, userId, req.user!.role);
-  if (!conn) { res.status(404).json({ error: 'Connection not found' }); return; }
+  const connectionId = req.params.connectionId as string;
+  const rejectEarly = (status: number, error: string) => {
+    res.setHeader('Connection', 'close');
+    res.status(status).json({ error });
+  };
 
-  const filePath = req.query.path as string;
-  if (!filePath) { res.status(400).json({ error: 'path required' }); return; }
+  const conn = getConn(connectionId, userId, req.user!.role);
+  if (!conn) { rejectEarly(404, 'Connection not found'); return; }
 
-  if (!Buffer.isBuffer(req.body)) { res.status(400).json({ error: 'Invalid upload body' }); return; }
+  const filePath = req.query.path;
+  if (typeof filePath !== 'string' || !filePath) { rejectEarly(400, 'path required'); return; }
 
+  // The global JSON parser consumes application/json bodies before this route runs, so there
+  // would be nothing left to stream. Every other Content-Type is streamed as raw bytes.
+  if (req.is('application/json')) { rejectEarly(415, 'Unsupported Content-Type'); return; }
+
+  const maxBytes = config.uploadMaxBytes;
+  const declared = Number(req.headers['content-length']);
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    rejectEarly(413, `File too large (max ${Math.floor(maxBytes / (1024 * 1024))} MB)`);
+    return;
+  }
+
+  const releaseSlot = acquireUploadSlot(userId);
+  if (!releaseSlot) { rejectEarly(429, 'Too many concurrent uploads'); return; }
+
+  const stats = { bytes: 0 };
+  const hostLost = new AbortController();
   let ssh: SshClient | null = null;
 
   try {
     const result = await connectSftp(conn);
     ssh = result.ssh;
     const { sftp } = result;
+    // If the host drops the connection mid-upload its SFTP callbacks never fire: abort instead of hanging.
+    const onLost = () => hostLost.abort(new Error('Connection to the SFTP host was lost'));
+    ssh.once('close', onLost);
+    ssh.once('error', onLost);
 
-    const fileData = req.body;
-    const writeStream = sftp.createWriteStream(filePath);
-    await new Promise<void>((resolve, reject) => {
-      writeStream.on('finish', resolve);
-      writeStream.on('error', reject);
-      writeStream.end(fileData);
-    });
+    await streamUpload(req, sftp, filePath, { maxBytes, idleTimeoutMs: UPLOAD_IDLE_TIMEOUT_MS, stats, signal: hostLost.signal });
 
-    logFileSessionEvent({ req, userId, connectionId: req.params.connectionId as string, protocol: 'sftp', action: 'upload', path: filePath });
+    logFileSessionEvent({ req, userId, connectionId, protocol: 'sftp', action: 'upload', path: filePath, detail: { size: stats.bytes } });
     res.json({ success: true });
   } catch (e: unknown) {
+    const tooLarge = e instanceof UploadTooLargeError;
+    const idle = e instanceof UploadIdleTimeoutError;
+    const finalizeTimeout = e instanceof UploadFinalizeTimeoutError;
     const msg = e instanceof Error ? e.message : 'SFTP error';
     console.error('[sftp] upload error:', msg);
-    res.status(500).json({ error: msg });
+    logFileSessionEvent({
+      req, userId, connectionId, protocol: 'sftp', action: 'upload_failed', path: filePath,
+      detail: { size: stats.bytes, reason: tooLarge ? 'too_large' : idle ? 'idle_timeout' : finalizeTimeout ? 'finalize_timeout' : hostLost.signal.aborted ? 'host_lost' : !req.complete ? 'aborted' : 'error' },
+    });
+    // Nobody is listening once the client has gone away.
+    if (res.headersSent || res.destroyed) return;
+    if (tooLarge) rejectEarly(413, `File too large (max ${Math.floor(maxBytes / (1024 * 1024))} MB)`);
+    else if (idle) rejectEarly(408, msg);
+    else if (finalizeTimeout) rejectEarly(504, msg);
+    else rejectEarly(500, msg);
   } finally {
+    releaseSlot();
     ssh?.end();
   }
 });

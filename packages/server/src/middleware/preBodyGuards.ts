@@ -2,9 +2,9 @@ import type { Request, Response, NextFunction } from 'express';
 import { queryOne } from '../db/helpers.js';
 import { connectionAccessWhere } from '../services/permissions.js';
 
-// Guards for routes that buffer a raw body (express.raw). They run after authRequired and
-// BEFORE the parser, so a caller without access to the target never gets its body buffered.
-// The handlers keep their own checks; these only gate the buffering.
+// Guards for routes that read a large raw body (express.raw, or a streamed upload). They run after
+// authRequired and BEFORE the body is read, so a caller without access to the target never gets its
+// body buffered or streamed. The handlers keep their own checks; these only gate the reading.
 
 /** 404 unless the user can access an existing connection of one of `protocols`. */
 export function connectionAccessGuard(...protocols: string[]) {
