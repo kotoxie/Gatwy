@@ -46,6 +46,14 @@ function isMidActivationRedirectError(backtrace: string) {
   return backtrace.includes('unexpected Share Control Pdu (expected ServerDemandActive)');
 }
 
+/**
+ * A DOMAIN\user username is already qualified. Sending a separate domain as
+ * well makes SSPI reject the identity as mixed-format.
+ */
+export function shouldSendRdpDomain(username: string, domain?: string): boolean {
+  return Boolean(domain) && !username.includes('\\');
+}
+
 interface RdpSessionProps {
   tab: Tab;
   isActive: boolean;
@@ -423,10 +431,10 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
           .remoteClipboardChangedCallback(clipboardService.onRemoteClipboardChanged)
           .forceClipboardUpdateCallback(clipboardService.onForceClipboardUpdate);
 
-        // Explicit domain only: an empty string would be dropped by IronRDP anyway,
-        // and a bare email must stay whole so AD UPNs keep working.
-        if (sessionInfo.domain) {
-          builder.serverDomain(sessionInfo.domain);
+        // DOMAIN\user already carries its own qualifier; passing both forms makes
+        // SSPI reject the identity as mixed-format.
+        if (shouldSendRdpDomain(sessionInfo.username, sessionInfo.domain)) {
+          builder.serverDomain(sessionInfo.domain!);
         }
 
         if (!disableDisplayControlRef.current) {
