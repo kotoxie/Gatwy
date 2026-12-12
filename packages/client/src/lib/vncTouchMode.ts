@@ -1,17 +1,11 @@
-export type VncTouchMode = 'touchscreen' | 'touchpad';
+import { loadTouchMode, saveTouchMode, type TouchMode } from './touchMode';
 
-const STORAGE_KEY = 'gatwy.vnc.touchMode';
+export type VncTouchMode = TouchMode;
 
 export function loadVncTouchMode(): VncTouchMode {
-  try {
-    const v = localStorage.getItem(STORAGE_KEY);
-    if (v === 'touchpad' || v === 'touchscreen') return v;
-  } catch { /* ignore */ }
-  return 'touchscreen';
+  return loadTouchMode('vnc');
 }
 
 export function saveVncTouchMode(mode: VncTouchMode): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, mode);
-  } catch { /* ignore */ }
+  saveTouchMode('vnc', mode);
 }
