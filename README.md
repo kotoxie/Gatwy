@@ -116,7 +116,8 @@ Then open **`https://<YOUR_IP>:7443`** and create your admin account on first la
 
 ---
 
-## 🌙 Optional: Moonlight / Sunshine
+<details>
+<summary><h2>🌙 Optional: Moonlight / Sunshine</h2></summary>
 
 Moonlight is **off by default**. The helper it uses, [moonlight-web-stream](https://github.com/MrCreativ3001/moonlight-web-stream), is GPL-3.0 and is not bundled — Gatwy itself stays MIT.
 
@@ -135,6 +136,8 @@ On start, the entrypoint downloads a pinned release into `/opt/moonlight-web` an
 When the variable is unset, Moonlight is hidden; stored Moonlight connections are kept and return if you enable it later.
 
 See [THIRD_PARTY.md](THIRD_PARTY.md) for the license note and pinned release.
+
+</details>
 
 ---
 
