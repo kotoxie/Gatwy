@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  BEST_QUALITY_PERFORMANCE_FLAGS,
   DEFAULT_RDP_OPTIONS,
   KEYBOARD_LAYOUTS,
+  qualityPresetOf,
+  rdpSectionSummaries,
   LOW_BANDWIDTH_PERFORMANCE_FLAGS,
   PERFORMANCE_FLAG_OPTIONS,
   performanceFeatureOn,
@@ -12,6 +15,41 @@ import {
 } from '../src/lib/rdpOptions.js';
 
 const option = (label: string) => PERFORMANCE_FLAG_OPTIONS.find((o) => o.label === label)!;
+
+describe('quality presets', () => {
+  it('recognises each preset and calls anything else custom', () => {
+    assert.equal(qualityPresetOf(DEFAULT_RDP_OPTIONS.performanceFlags), 'default');
+    assert.equal(qualityPresetOf(LOW_BANDWIDTH_PERFORMANCE_FLAGS), 'low');
+    assert.equal(qualityPresetOf(BEST_QUALITY_PERFORMANCE_FLAGS), 'best');
+    assert.equal(qualityPresetOf(0x1), 'custom');
+  });
+
+  it('turns every feature on in the best-quality preset', () => {
+    for (const o of PERFORMANCE_FLAG_OPTIONS) {
+      assert.equal(performanceFeatureOn(BEST_QUALITY_PERFORMANCE_FLAGS, o), true, o.label);
+    }
+  });
+});
+
+describe('rdpSectionSummaries', () => {
+  it('is empty for the defaults', () => {
+    assert.deepEqual(rdpSectionSummaries(DEFAULT_RDP_OPTIONS), { display: '', performance: '', devices: '' });
+  });
+
+  it('lists only what changed', () => {
+    const s = rdpSectionSummaries({
+      ...DEFAULT_RDP_OPTIONS,
+      monitors: 2, h264: false, performanceFlags: LOW_BANDWIDTH_PERFORMANCE_FLAGS,
+      keyboardLayout: 0x809, driveRedirection: true,
+    });
+    assert.deepEqual(s, {
+      display: '2 monitors, H.264 off',
+      performance: 'Low bandwidth',
+      devices: 'English (United Kingdom) keyboard, browser drive',
+    });
+    assert.equal(rdpSectionSummaries({ ...DEFAULT_RDP_OPTIONS, performanceFlags: 0x1 }).performance, 'Custom');
+  });
+});
 
 describe('performance flags', () => {
   it('reads the IronRDP default as wallpaper and font smoothing on, animations off', () => {

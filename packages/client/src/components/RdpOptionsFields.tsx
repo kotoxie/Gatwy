@@ -1,11 +1,13 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
-  DEFAULT_PERFORMANCE_FLAGS,
   KEYBOARD_LAYOUTS,
-  LOW_BANDWIDTH_PERFORMANCE_FLAGS,
   PERFORMANCE_FLAG_OPTIONS,
+  QUALITY_PRESETS,
   performanceFeatureOn,
+  qualityPresetOf,
+  rdpSectionSummaries,
   setPerformanceFeature,
+  type QualityPreset,
   type RdpOptions,
 } from '../lib/rdpOptions';
 import { MAX_VIRTUAL_MONITORS } from '../lib/rdpMonitors';
@@ -15,127 +17,125 @@ interface RdpOptionsFieldsProps {
   onChange: (next: RdpOptions) => void;
 }
 
-function Switch({ checked, onChange, label, hint }: { checked: boolean; onChange: (v: boolean) => void; label: ReactNode; hint?: ReactNode }) {
+const selectCls = 'px-2 py-1 bg-surface border border-border rounded text-xs text-text-primary focus:outline-hidden focus:ring-2 focus:ring-accent';
+
+/** An ⓘ that shows its explanation on hover. */
+function Info({ text }: { text: string }) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      onClick={() => onChange(!checked)}
-      className="flex items-start gap-2.5 w-full text-left px-3 py-2 rounded border border-border bg-surface hover:bg-surface-hover transition-colors"
-    >
-      <span className={`relative mt-0.5 w-8 h-[18px] shrink-0 rounded-full transition-colors ${checked ? 'bg-accent' : 'bg-zinc-600'}`}>
-        <span className={`absolute top-[2px] h-[14px] w-[14px] rounded-full bg-white transition-transform ${checked ? 'left-[16px]' : 'left-[2px]'}`} />
-      </span>
-      <span className="flex-1">
-        <span className="block text-xs font-medium text-text-primary">{label}</span>
-        {hint && <span className="block text-[11px] text-text-secondary mt-0.5 leading-tight">{hint}</span>}
-      </span>
+    <span title={text} aria-label={text} className="ml-1 inline-flex w-3.5 h-3.5 items-center justify-center rounded-full border border-text-secondary/50 text-[9px] text-text-secondary cursor-help align-middle">
+      i
+    </span>
+  );
+}
+
+/** A collapsed-by-default section whose header lists what differs from the defaults. */
+function Section({ title, summary, children }: { title: string; summary: string; children: ReactNode }) {
+  return (
+    <details className="group rounded border border-border bg-surface">
+      <summary className="flex items-center gap-2 px-3 py-2 cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"
+          className="text-text-secondary transition-transform group-open:rotate-90 shrink-0">
+          <polyline points="9 6 15 12 9 18" />
+        </svg>
+        <span className="text-xs font-medium text-text-primary">{title}</span>
+        {summary && <span className="text-xs text-text-secondary truncate">— {summary}</span>}
+      </summary>
+      <div className="flex flex-col gap-2.5 px-3 pb-3 pt-1">{children}</div>
+    </details>
+  );
+}
+
+function Row({ label, info, children }: { label: string; info: string; children: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <span className="text-xs text-text-primary">{label}<Info text={info} /></span>
+      {children}
+    </div>
+  );
+}
+
+function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
+      className={`relative w-8 h-[18px] shrink-0 rounded-full transition-colors ${checked ? 'bg-accent' : 'bg-zinc-600'}`}>
+      <span className={`absolute top-[2px] h-[14px] w-[14px] rounded-full bg-white transition-transform ${checked ? 'left-[16px]' : 'left-[2px]'}`} />
     </button>
   );
 }
 
-/** The RDP section of the connection editor. */
+/** The RDP settings of the connection editor: Display, Performance and Devices, each collapsed. */
 export function RdpOptionsFields({ value, onChange }: RdpOptionsFieldsProps) {
   const set = <K extends keyof RdpOptions>(key: K, v: RdpOptions[K]) => onChange({ ...value, [key]: v });
+  const summary = rdpSectionSummaries(value);
+  const matchedPreset = qualityPresetOf(value.performanceFlags);
+  // "Custom" stays chosen while its checkboxes are being edited, even if they happen to match a preset.
+  const [customChosen, setCustomChosen] = useState(matchedPreset === 'custom');
+  const preset: QualityPreset = customChosen ? 'custom' : matchedPreset;
+
+  const choosePreset = (id: QualityPreset) => {
+    if (id === 'custom') { setCustomChosen(true); return; }
+    setCustomChosen(false);
+    set('performanceFlags', QUALITY_PRESETS.find((p) => p.id === id)!.flags);
+  };
 
   return (
     <div className="flex flex-col gap-2">
-      <label className="block text-xs font-medium text-text-secondary">Display</label>
-      <Switch
-        checked={value.h264}
-        onChange={(v) => set('h264', v)}
-        label="H.264 video"
-        hint="Smoother video at lower bandwidth when the browser can decode H.264. Turn off if the picture shows artifacts."
-      />
-
-      <div className="rounded border border-border bg-surface px-3 py-2">
-        <label className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-text-primary">Virtual monitors</span>
-          <select
-            value={value.monitors}
-            onChange={(e) => set('monitors', Number(e.target.value))}
-            className="px-2 py-1 bg-surface border border-border rounded text-xs text-text-primary focus:outline-hidden focus:ring-2 focus:ring-accent"
-          >
-            <option value={1}>1 (no split)</option>
+      <Section title="Display" summary={summary.display}>
+        <Row label="Monitors" info="Splits the session window into side-by-side monitors, so Windows maximises and snaps windows per monitor (handy on an ultrawide screen). Resizing the window reconnects to re-apply the split.">
+          <select value={value.monitors} onChange={(e) => set('monitors', Number(e.target.value))} className={selectCls}>
+            <option value={1}>1</option>
             {Array.from({ length: MAX_VIRTUAL_MONITORS - 1 }, (_, i) => i + 2).map((n) => (
               <option key={n} value={n}>{n} side by side</option>
             ))}
           </select>
-        </label>
-        <p className="text-[11px] text-text-secondary mt-1 leading-tight">
-          Splits the session window into side-by-side monitors, so Windows maximises and snaps windows per
-          monitor — handy on an ultrawide screen. Resizing the window reconnects to re-apply the split.
-        </p>
-      </div>
+        </Row>
+        <Row label="H.264 video" info="Smoother video at lower bandwidth when the browser can decode H.264. Turn off if the picture shows artifacts.">
+          <Switch checked={value.h264} onChange={(v) => set('h264', v)} label="H.264 video" />
+        </Row>
+      </Section>
 
-      <div className="rounded border border-border bg-surface px-3 py-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-text-primary">Visual experience</span>
-          <span className="flex gap-1">
-            <button type="button" onClick={() => set('performanceFlags', LOW_BANDWIDTH_PERFORMANCE_FLAGS)}
-              className="text-[11px] px-2 py-0.5 rounded border border-border text-text-secondary hover:bg-surface-hover">
-              Low bandwidth
-            </button>
-            <button type="button" onClick={() => set('performanceFlags', DEFAULT_PERFORMANCE_FLAGS)}
-              className="text-[11px] px-2 py-0.5 rounded border border-border text-text-secondary hover:bg-surface-hover">
-              Default
-            </button>
-          </span>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1 mt-2">
-          {PERFORMANCE_FLAG_OPTIONS.map((option) => {
-            const on = performanceFeatureOn(value.performanceFlags, option);
-            return (
+      <Section title="Performance" summary={summary.performance}>
+        <Row label="Quality" info="Visual effects Windows draws for this session. Fewer effects means less to send over a slow link. Applies at the next connection.">
+          <select value={preset} onChange={(e) => choosePreset(e.target.value as QualityPreset)} className={selectCls}>
+            {QUALITY_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+            <option value="custom">Custom</option>
+          </select>
+        </Row>
+        {preset === 'custom' && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1">
+            {PERFORMANCE_FLAG_OPTIONS.map((option) => (
               <label key={option.bit} className="flex items-center gap-2 text-xs text-text-secondary cursor-pointer select-none">
                 <input
                   type="checkbox"
-                  checked={on}
+                  checked={performanceFeatureOn(value.performanceFlags, option)}
                   onChange={(e) => set('performanceFlags', setPerformanceFeature(value.performanceFlags, option, e.target.checked))}
                   className="accent-accent"
                 />
                 {option.label}
               </label>
-            );
-          })}
-        </div>
-        <p className="text-[11px] text-text-secondary mt-1.5 leading-tight">
-          Fewer effects means less to send over a slow link. Applies at the next connection.
-        </p>
-      </div>
+            ))}
+          </div>
+        )}
+      </Section>
 
-      <label className="block text-xs font-medium text-text-secondary mt-1">Devices</label>
-      <div className="rounded border border-border bg-surface px-3 py-2">
-        <label className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-text-primary">Keyboard layout</span>
-          <select
-            value={value.keyboardLayout}
-            onChange={(e) => set('keyboardLayout', Number(e.target.value))}
-            className="max-w-[60%] px-2 py-1 bg-surface border border-border rounded text-xs text-text-primary focus:outline-hidden focus:ring-2 focus:ring-accent"
-          >
+      <Section title="Devices" summary={summary.devices}>
+        <Row label="Keyboard layout" info="The layout Windows uses for this session. Pick the layout of your physical keyboard so keys type what they show.">
+          <select value={value.keyboardLayout} onChange={(e) => set('keyboardLayout', Number(e.target.value))} className={`${selectCls} max-w-[60%]`}>
             {!KEYBOARD_LAYOUTS.some((l) => l.id === value.keyboardLayout) && (
               <option value={value.keyboardLayout}>Custom (0x{value.keyboardLayout.toString(16).padStart(8, '0')})</option>
             )}
             {KEYBOARD_LAYOUTS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
           </select>
-        </label>
-        <p className="text-[11px] text-text-secondary mt-1 leading-tight">
-          The layout Windows uses for this session. Pick the layout of your physical keyboard so keys type what
-          they show; the Unicode keyboard switch in the session works around a mismatch instead.
-        </p>
-      </div>
-      <Switch
-        checked={value.driveRedirection}
-        onChange={(v) => set('driveRedirection', v)}
-        label="Browser drive"
-        hint={
-          <>
-            Shows a drive stored in your browser as <span className="font-mono">Browser on gatwy</span> in the
-            remote File Explorer. The remote host can read and write everything in it, so only enable this for hosts
-            you trust. Needs a browser with a private file system; an administrator can turn it off for everyone.
-          </>
-        }
-      />
+        </Row>
+        <div>
+          <Row label="Browser drive" info="Shows a drive stored in your browser as &quot;Browser on gatwy&quot; in the remote File Explorer. Needs a browser with a private file system; an administrator can turn it off for everyone.">
+            <Switch checked={value.driveRedirection} onChange={(v) => set('driveRedirection', v)} label="Browser drive" />
+          </Row>
+          {value.driveRedirection && (
+            <p className="text-[11px] text-amber-400 mt-1">The remote host can read and write everything in this drive.</p>
+          )}
+        </div>
+      </Section>
     </div>
   );
 }
