@@ -52,6 +52,14 @@ describe('rdpOptions', () => {
     assert.deepEqual(rdpOptionsToExtra(DEFAULT_RDP_OPTIONS), {});
   });
 
+  it('keeps the browser drive off unless explicitly on', () => {
+    assert.equal(DEFAULT_RDP_OPTIONS.driveRedirection, false);
+    assert.equal(rdpOptionsFromExtra({ driveRedirection: 'yes' }).driveRedirection, false);
+    const extra = rdpOptionsToExtra({ ...DEFAULT_RDP_OPTIONS, driveRedirection: true });
+    assert.deepEqual(extra, { driveRedirection: true });
+    assert.equal(rdpOptionsFromExtra(extra).driveRedirection, true);
+  });
+
   it('round-trips H.264 off', () => {
     const extra = rdpOptionsToExtra({ ...DEFAULT_RDP_OPTIONS, h264: false });
     assert.deepEqual(extra, { h264: false });

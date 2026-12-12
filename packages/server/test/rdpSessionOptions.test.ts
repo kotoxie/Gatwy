@@ -44,6 +44,7 @@ before(async () => {
   add('rdp-default', 'rdp', null);
   add('rdp-no-h264', 'rdp', { h264: false, unrelated: 'secret' });
   add('ssh-conn', 'ssh', { h264: false });
+  add('rdp-drive', 'rdp', { driveRedirection: true });
 
   token = signToken({ userId: USER, username: 'rdp-options-user', role: 'admin' });
   const app = express();
@@ -64,18 +65,35 @@ after(() => new Promise<void>((resolve) => server.close(() => {
 describe('GET /:id/session — RDP options', () => {
   it('returns defaults for an RDP connection without stored options', async () => {
     const { json } = await call('GET', '/rdp-default/session');
-    assert.deepEqual(json.rdpOptions, { h264: true, performanceFlags: 0x86, monitors: 1 });
+    assert.deepEqual(json.rdpOptions, { h264: true, performanceFlags: 0x86, monitors: 1, drive: false });
   });
 
   it('returns only the validated fields', async () => {
     const { json } = await call('GET', '/rdp-no-h264/session');
-    assert.deepEqual(json.rdpOptions, { h264: false, performanceFlags: 0x86, monitors: 1 });
+    assert.deepEqual(json.rdpOptions, { h264: false, performanceFlags: 0x86, monitors: 1, drive: false });
     assert.equal(JSON.stringify(json).includes('secret'), false);
   });
 
   it('never returns RDP options for other protocols', async () => {
     const { json } = await call('GET', '/ssh-conn/session');
     assert.equal('rdpOptions' in json, false);
+  });
+});
+
+describe('GET /:id/session — drive redirection kill switch', () => {
+  it('enables the drive when the connection asks and the admin allows it (the default)', async () => {
+    const { json } = await call('GET', '/rdp-drive/session');
+    assert.equal((json.rdpOptions as { drive: boolean }).drive, true);
+  });
+
+  it('disables the drive when the admin turns redirection off', async () => {
+    execute(`INSERT OR REPLACE INTO settings (key, value) VALUES ('rdp.drive_redirection_enabled', 'false')`);
+    try {
+      const { json } = await call('GET', '/rdp-drive/session');
+      assert.equal((json.rdpOptions as { drive: boolean }).drive, false);
+    } finally {
+      execute(`DELETE FROM settings WHERE key = 'rdp.drive_redirection_enabled'`);
+    }
   });
 });
 
@@ -89,6 +107,6 @@ describe('PUT /:id — RDP option validation', () => {
     const { status } = await call('PUT', '/rdp-default', { extraConfig: { h264: false } });
     assert.equal(status, 200);
     const { json } = await call('GET', '/rdp-default/session');
-    assert.deepEqual(json.rdpOptions, { h264: false, performanceFlags: 0x86, monitors: 1 });
+    assert.deepEqual(json.rdpOptions, { h264: false, performanceFlags: 0x86, monitors: 1, drive: false });
   });
 });

@@ -44,12 +44,15 @@ export interface RdpOptions {
   performanceFlags: number;
   /** Side-by-side virtual monitors the canvas is split into (1 = no split). */
   monitors: number;
+  /** Redirect the browser drive to the host (an admin can still disallow it for everyone). */
+  driveRedirection: boolean;
 }
 
 export const DEFAULT_RDP_OPTIONS: RdpOptions = {
   h264: true,
   performanceFlags: DEFAULT_PERFORMANCE_FLAGS,
   monitors: 1,
+  driveRedirection: false,
 };
 
 function isMonitorCount(v: unknown): v is number {
@@ -67,6 +70,7 @@ export function rdpOptionsFromExtra(extra: Record<string, unknown> | null | unde
     h264: c.h264 !== false,
     performanceFlags: isPerformanceFlags(c.performanceFlags) ? c.performanceFlags : DEFAULT_PERFORMANCE_FLAGS,
     monitors: isMonitorCount(c.monitors) ? c.monitors : 1,
+    driveRedirection: c.driveRedirection === true,
   };
 }
 
@@ -76,5 +80,6 @@ export function rdpOptionsToExtra(opts: RdpOptions): Record<string, unknown> {
   if (!opts.h264) out.h264 = false;
   if (opts.performanceFlags !== DEFAULT_PERFORMANCE_FLAGS) out.performanceFlags = opts.performanceFlags;
   if (opts.monitors !== 1) out.monitors = opts.monitors;
+  if (opts.driveRedirection) out.driveRedirection = true;
   return out;
 }

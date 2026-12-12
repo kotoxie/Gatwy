@@ -11,6 +11,7 @@ import { prepareKey } from '../services/sshKeys.js';
 import { filterListedConnections, isMoonlightWebAvailable, runtimeFeatures } from '../services/moonlightWeb.js';
 import { stripServerManagedExtra } from '../services/moonlightPairing.js';
 import { rdpSessionOptions, validateRdpExtra } from '../services/rdpOptions.js';
+import { getSetting } from '../services/settings.js';
 import {
   accessibleSharedGroupIds, connectionAccessWhere, descendantGroupIds, groupOwnedBy,
   editableSharedGroupIds, canWriteSharedGroup, isSharedGroup, isSharedConnection,
@@ -1071,7 +1072,9 @@ router.get('/:id/session', (req: Request, res: Response) => {
     password,
     ...(vncPointerConfig ? { extraConfig: vncPointerConfig } : {}),
     // Only the validated RDP options, never the raw blob.
-    ...(conn.protocol === 'rdp' ? { rdpOptions: rdpSessionOptions(conn.extra_config_json) } : {}),
+    ...(conn.protocol === 'rdp'
+      ? { rdpOptions: rdpSessionOptions(conn.extra_config_json, getSetting('rdp.drive_redirection_enabled') !== 'false') }
+      : {}),
   });
 });
 

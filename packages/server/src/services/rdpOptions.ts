@@ -16,6 +16,11 @@ export interface RdpSessionOptions {
   performanceFlags: number;
   /** Side-by-side virtual monitors the browser splits its canvas into (1 = no split). */
   monitors: number;
+  /**
+   * Redirect the browser-private drive to the host: set on the connection AND allowed by the admin.
+   * The browser enforces it (the drive is served by the page, inside the end-to-end RDP TLS session).
+   */
+  drive: boolean;
 }
 
 export const MAX_VIRTUAL_MONITORS = 4;
@@ -38,11 +43,17 @@ export function validateRdpExtra(cfg: unknown): string | null {
     return 'Invalid RDP option: performanceFlags';
   }
   if (c.monitors !== undefined && !isMonitorCount(c.monitors)) return 'Invalid RDP option: monitors';
+  if (c.driveRedirection !== undefined && typeof c.driveRedirection !== 'boolean') {
+    return 'Invalid RDP option: driveRedirection';
+  }
   return null;
 }
 
-/** Read the options from a stored extra_config_json, falling back to defaults for anything missing or malformed. */
-export function rdpSessionOptions(extraConfigJson: string | null): RdpSessionOptions {
+/**
+ * Read the options from a stored extra_config_json, falling back to defaults for anything missing or malformed.
+ * `driveAllowed` is the admin setting rdp.drive_redirection_enabled.
+ */
+export function rdpSessionOptions(extraConfigJson: string | null, driveAllowed = true): RdpSessionOptions {
   let c: Record<string, unknown> = {};
   try {
     const parsed = extraConfigJson ? JSON.parse(extraConfigJson) : null;
@@ -52,5 +63,6 @@ export function rdpSessionOptions(extraConfigJson: string | null): RdpSessionOpt
     h264: c.h264 !== false,
     performanceFlags: isPerformanceFlags(c.performanceFlags) ? c.performanceFlags : DEFAULT_PERFORMANCE_FLAGS,
     monitors: isMonitorCount(c.monitors) ? c.monitors : 1,
+    drive: driveAllowed && c.driveRedirection === true,
   };
 }
