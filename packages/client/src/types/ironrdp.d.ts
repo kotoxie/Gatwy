@@ -21,12 +21,9 @@ declare module '@devolutions/iron-remote-desktop-rdp' {
   }
 
   export interface SessionBuilder {
-    username(name: string): SessionBuilder;
-    password(pass: string): SessionBuilder;
     destination(dest: string): SessionBuilder;
     proxyAddress(addr: string): SessionBuilder;
     authToken(token: string): SessionBuilder;
-    serverDomain(domain: string): SessionBuilder;
     desktopSize(size: DesktopSize): SessionBuilder;
     renderCanvas(canvas: HTMLCanvasElement): SessionBuilder;
     setCursorStyleCallback(cb: (style: string) => void): SessionBuilder;
@@ -41,6 +38,7 @@ declare module '@devolutions/iron-remote-desktop-rdp' {
     shutdown(): void;
     /** Set the remote session's Num/Caps/Scroll/Kana Lock state. */
     synchronizeLockKeys(scrollLock: boolean, numLock: boolean, capsLock: boolean, kanaLock: boolean): void;
+    invokeExtension(ext: Extension): unknown;
     free(): void;
   }
 
@@ -72,8 +70,39 @@ declare module '@devolutions/iron-remote-desktop-rdp' {
 
   export function preConnectionBlob(pcb: string): Extension;
   export function displayControl(enable: boolean): Extension;
-  export function kdcProxyUrl(url: string): Extension;
   export function enableCredssp(enable: boolean): Extension;
+
+  /** What the server needs to authenticate the user. */
+  export type CredentialsRequirement = 'username' | 'password' | 'username-and-password';
+
+  export interface Credentials {
+    username: string;
+    password: string;
+    domain?: string;
+    kdcProxyUrl?: string;
+  }
+
+  /**
+   * The only way to pass the account since 0.9: the builder's username/password/serverDomain are ignored.
+   * Required while CredSSP is offered. Runs once before the connection opens; a rejection ends it.
+   */
+  export function credentialsCallback(
+    callback: (requirement: CredentialsRequirement) => Credentials | Promise<Credentials>,
+  ): Extension;
+
+  /** The client name Windows shows for the session (first 15 UTF-16 code units). */
+  export function clientName(name: string): Extension;
+
+  /** For Session.invokeExtension: stop (false) or resume (true) the server's display updates. */
+  export function displayUpdates(allow: boolean): Extension;
+
+  export type AudioMessage =
+    | { type: 'wave'; sampleRate: number; channels: number; data: Uint8Array }
+    | { type: 'volume'; left: number; right: number }
+    | { type: 'close' };
+
+  /** Remote audio; playback is the page's job. */
+  export function audioPlayback(callback: (message: unknown) => void): Extension;
 }
 
 declare module '@devolutions/iron-remote-desktop' {
