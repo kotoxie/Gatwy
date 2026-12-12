@@ -24,6 +24,8 @@ const DEFAULTS: Record<string, string> = {
   'version.audit_log_checks': 'true',
   'version.toast_feedback': 'true',
   'version.notify_on_update': 'false',
+  // Show the What's New dialog to each user once after an upgrade.
+  'version.whats_new_enabled': 'true',
   'ssh.font_size': '14',
   'ssh.font_family': 'Cascadia Code, Fira Code, Menlo, Monaco, Courier New, monospace',
   'ssh.scrollback': '5000',

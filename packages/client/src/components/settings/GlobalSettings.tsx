@@ -75,6 +75,7 @@ export function GlobalSettings() {
   const [versionAuditLog, setVersionAuditLog] = useState(true);
   const [versionToast, setVersionToast] = useState(true);
   const [versionNotify, setVersionNotify] = useState(false);
+  const [whatsNewEnabled, setWhatsNewEnabled] = useState(true);
   const [savingVersion, setSavingVersion] = useState(false);
 
   // Audit retention (shown in General tab)
@@ -99,6 +100,7 @@ export function GlobalSettings() {
     setVersionAuditLog(settings['version.audit_log_checks'] !== 'false');
     setVersionToast(settings['version.toast_feedback'] !== 'false');
     setVersionNotify(settings['version.notify_on_update'] === 'true');
+    setWhatsNewEnabled(settings['version.whats_new_enabled'] !== 'false');
     setRecordingEnabled(settings['session.recording_enabled'] === 'true');
     setRecordingRetention(settings['session.recording_retention_days'] ?? '90');
     setRetentionDaysEnabled(settings['session.recording_retention_days_enabled'] !== 'false');
@@ -160,6 +162,7 @@ export function GlobalSettings() {
         'version.audit_log_checks': String(versionAuditLog),
         'version.toast_feedback': String(versionToast),
         'version.notify_on_update': String(versionNotify),
+        'version.whats_new_enabled': String(whatsNewEnabled),
       });
       showToast(result.ok ? 'Saved.' : result.error!, result.ok ? 'success' : 'error');
     } catch {
@@ -357,6 +360,13 @@ export function GlobalSettings() {
             <div>
               <span className="text-sm text-text-secondary">Fire notification rule on update available</span>
               <p className="text-xs text-text-secondary/60 mt-0.5">Emits a <code className="text-xs bg-surface px-1 rounded">system.update_available</code> event you can use in notification rules to send an alert via email, Telegram, Slack, etc.</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <Toggle value={whatsNewEnabled} onChange={setWhatsNewEnabled} />
+            <div>
+              <span className="text-sm text-text-secondary">Show What's New after upgrades</span>
+              <p className="text-xs text-text-secondary/60 mt-0.5">After an upgrade, each user sees the new version's highlights once, when they next sign in. It can always be reopened from the ✦ next to the version number.</p>
             </div>
           </div>
           <button

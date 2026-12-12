@@ -3,6 +3,8 @@ import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
 import { useSettings } from '../hooks/useSettings';
 import { useVersionCheck } from '../hooks/useVersionCheck';
+import { useWhatsNew } from '../hooks/useWhatsNew';
+import { WhatsNewModal } from './WhatsNewModal';
 
 const AVATAR_COLORS = [
   'bg-blue-500', 'bg-purple-500', 'bg-green-500', 'bg-yellow-500',
@@ -46,6 +48,7 @@ export function Header({
   const { theme, toggleTheme } = useTheme();
   const { settings } = useSettings();
   const { current: appVersion, updateAvailable, latest, releaseUrl, fetchError, checking, refresh: refreshVersion } = useVersionCheck();
+  const whatsNew = useWhatsNew(user?.permissions);
   const [upToDate, setUpToDate] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' | 'warn' } | null>(null);
   const wasManualCheck = useRef(false);
@@ -152,6 +155,22 @@ export function Header({
           )}
           v{appVersion}
         </button>
+        {whatsNew.entry && (
+          <button
+            type="button"
+            onClick={whatsNew.show}
+            className="flex items-center text-text-secondary opacity-60 hover:opacity-100 hover:text-accent transition-opacity"
+            title="What's new in this version"
+            aria-label="What's new in this version"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" />
+            </svg>
+          </button>
+        )}
+        {whatsNew.open && whatsNew.entry && (
+          <WhatsNewModal entry={whatsNew.entry} items={whatsNew.items} onClose={whatsNew.close} />
+        )}
 
         {/* GitHub icon with hover popover */}
         <div className="relative group">
