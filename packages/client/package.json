@@ -14,29 +14,29 @@
   "dependencies": {
     "@devolutions/iron-remote-desktop": "^0.12.1",
     "@devolutions/iron-remote-desktop-rdp": "^0.9.0",
-    "@fontsource/fira-code": "^5.3.0",
-    "@fontsource/inconsolata": "^5.3.0",
-    "@fontsource/roboto-mono": "^5.3.0",
-    "@fontsource/source-code-pro": "^5.3.1",
-    "@fontsource/ubuntu-mono": "^5.3.0",
+    "@fontsource/fira-code": "^5.3.1",
+    "@fontsource/inconsolata": "^5.3.1",
+    "@fontsource/roboto-mono": "^5.3.1",
+    "@fontsource/source-code-pro": "^5.3.2",
+    "@fontsource/ubuntu-mono": "^5.3.1",
     "@novnc/novnc": "1.7.0",
-    "@simplewebauthn/browser": "^14.0.0",
+    "@simplewebauthn/browser": "^14.2.0",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "clsx": "^2.1.1",
-    "lucide-react": "^1.25.0",
-    "react": "^19.2.8",
-    "react-dom": "^19.2.8",
-    "react-router-dom": "^7.18.2"
+    "lucide-react": "^1.91.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.3.3",
-    "@types/react": "^19.2.17",
-    "@types/react-dom": "^19.2.3",
-    "@vitejs/plugin-react": "^6.0.4",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "tailwindcss": "^4.3.3",
-    "tsx": "^4.23.1",
+    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vite": "^8.2.4"
+    "vite": "^8.4.2"
   }
 }
