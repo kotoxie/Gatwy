@@ -15,6 +15,9 @@ import { MAX_VIRTUAL_MONITORS } from '../lib/rdpMonitors';
 interface RdpOptionsFieldsProps {
   value: RdpOptions;
   onChange: (next: RdpOptions) => void;
+  /** The connection's TLS certificate validation (stored as skipCertValidation, not in RdpOptions). */
+  validateCertificate: boolean;
+  onValidateCertificateChange: (validate: boolean) => void;
 }
 
 const selectCls = 'px-2 py-1 bg-surface border border-border rounded text-xs text-text-primary focus:outline-hidden focus:ring-2 focus:ring-accent';
@@ -63,8 +66,8 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: 
   );
 }
 
-/** The RDP settings of the connection editor: Display, Performance and Devices, each collapsed. */
-export function RdpOptionsFields({ value, onChange }: RdpOptionsFieldsProps) {
+/** The RDP settings of the connection editor: Display, Performance, Devices and Security, each collapsed. */
+export function RdpOptionsFields({ value, onChange, validateCertificate, onValidateCertificateChange }: RdpOptionsFieldsProps) {
   const set = <K extends keyof RdpOptions>(key: K, v: RdpOptions[K]) => onChange({ ...value, [key]: v });
   const summary = rdpSectionSummaries(value);
   const matchedPreset = qualityPresetOf(value.performanceFlags);
@@ -129,6 +132,12 @@ export function RdpOptionsFields({ value, onChange }: RdpOptionsFieldsProps) {
         </Row>
         <Row label="Browser drive" info="Shows a drive stored in your browser as &quot;Browser on gatwy&quot; in the remote File Explorer; the remote host can read and write everything in it. Needs a browser with a private file system; an administrator can turn it off for everyone.">
           <Switch checked={value.driveRedirection} onChange={(v) => set('driveRedirection', v)} label="Browser drive" />
+        </Row>
+      </Section>
+
+      <Section title="Security" summary={validateCertificate ? 'certificate validation on' : ''}>
+        <Row label="Validate TLS certificate" info="On: only connects if the host has a valid, trusted TLS certificate. Off (default): accepts any certificate, suitable for self-signed certificates in trusted networks.">
+          <Switch checked={validateCertificate} onChange={onValidateCertificateChange} label="Validate TLS certificate" />
         </Row>
       </Section>
     </div>

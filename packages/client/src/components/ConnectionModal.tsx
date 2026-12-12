@@ -779,7 +779,7 @@ export function ConnectionModal({ connection, groups, onClose, onSaved, prefill,
             </div>
           )}
 
-          {(protocol === 'rdp' || (protocol === 'ftp' && ftpsEnabled)) && (
+          {protocol === 'ftp' && ftpsEnabled && (
             <div>
               <label className="block text-xs font-medium text-text-secondary mb-1">TLS Certificate</label>
               <div
@@ -814,7 +814,12 @@ export function ConnectionModal({ connection, groups, onClose, onSaved, prefill,
           )}
 
           {protocol === 'rdp' && (
-            <RdpOptionsFields value={rdpOptions} onChange={setRdpOptions} />
+            <RdpOptionsFields
+              value={rdpOptions}
+              onChange={setRdpOptions}
+              validateCertificate={!skipCertValidation}
+              onValidateCertificateChange={(v) => setSkipCertValidation(!v)}
+            />
           )}
 
           {protocol === 'ssh' && (
