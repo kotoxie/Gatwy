@@ -20,8 +20,8 @@ jobs:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
           # Issues
-          days-before-issue-stale: 60
-          days-before-issue-close: 30
+          days-before-issue-stale: 30
+          days-before-issue-close: 15
 
           stale-issue-label: stale
 
