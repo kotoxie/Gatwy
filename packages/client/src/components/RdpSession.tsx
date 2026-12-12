@@ -36,6 +36,7 @@ let monitorLayoutCallback: typeof import('@devolutions/iron-remote-desktop-rdp')
 let drives: typeof import('@devolutions/iron-remote-desktop-rdp').drives | null = null;
 let driveRequestCallback: typeof import('@devolutions/iron-remote-desktop-rdp').driveRequestCallback | null = null;
 let driveReply: typeof import('@devolutions/iron-remote-desktop-rdp').driveReply | null = null;
+let keyboardLayout: typeof import('@devolutions/iron-remote-desktop-rdp').keyboardLayout | null = null;
 
 /** RDPDR device ID of the browser drive (unique among drives and printers; there are no printers). */
 const DRIVE_DEVICE_ID = 1;
@@ -65,6 +66,7 @@ async function initRdp() {
   drives = rdpModule.drives;
   driveRequestCallback = rdpModule.driveRequestCallback;
   driveReply = rdpModule.driveReply;
+  keyboardLayout = rdpModule.keyboardLayout;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   RdpFileTransferProviderClass = (rdpModule as any).RdpFileTransferProvider ?? null;
   rdpInitialized = true;
@@ -574,6 +576,7 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         // IronRDP only offers H.264 when WebCodecs can decode it, so this is safe to leave on.
         if (gfxH264) builder.extension(gfxH264(rdpOptions.h264));
         if (performanceFlags) builder.extension(performanceFlags(rdpOptions.performanceFlags));
+        if (keyboardLayout && rdpOptions.keyboardLayout) builder.extension(keyboardLayout(rdpOptions.keyboardLayout));
 
         // Virtual monitors: split the canvas into side-by-side monitors for Windows to snap to.
         const split = monitorLayout ? splitMonitors(canvas.width, canvas.height, rdpOptions.monitors) : null;

@@ -131,6 +131,9 @@ declare module '@devolutions/iron-remote-desktop-rdp' {
   /** For Session.invokeExtension: the answer to a drive request. */
   export function driveReply(reply: import('../lib/rdpDrive').DriveReply): Extension;
 
+  /** Windows input locale identifier to ask for, such as 0x409 (US); 0 leaves the server's default. */
+  export function keyboardLayout(layoutId: number): Extension;
+
   /** Remote audio; playback is the page's job. */
   export function audioPlayback(callback: (message: unknown) => void): Extension;
 }

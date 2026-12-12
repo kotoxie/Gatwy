@@ -21,6 +21,12 @@ export interface RdpSessionOptions {
    * The browser enforces it (the drive is served by the page, inside the end-to-end RDP TLS session).
    */
   drive: boolean;
+  /** Windows input locale identifier to ask for, such as 0x409 (US); 0 leaves the server's default. */
+  keyboardLayout: number;
+}
+
+function isKeyboardLayout(v: unknown): v is number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 0xffffffff;
 }
 
 export const MAX_VIRTUAL_MONITORS = 4;
@@ -46,6 +52,7 @@ export function validateRdpExtra(cfg: unknown): string | null {
   if (c.driveRedirection !== undefined && typeof c.driveRedirection !== 'boolean') {
     return 'Invalid RDP option: driveRedirection';
   }
+  if (c.keyboardLayout !== undefined && !isKeyboardLayout(c.keyboardLayout)) return 'Invalid RDP option: keyboardLayout';
   return null;
 }
 
@@ -64,5 +71,6 @@ export function rdpSessionOptions(extraConfigJson: string | null, driveAllowed =
     performanceFlags: isPerformanceFlags(c.performanceFlags) ? c.performanceFlags : DEFAULT_PERFORMANCE_FLAGS,
     monitors: isMonitorCount(c.monitors) ? c.monitors : 1,
     drive: driveAllowed && c.driveRedirection === true,
+    keyboardLayout: isKeyboardLayout(c.keyboardLayout) ? c.keyboardLayout : 0,
   };
 }

@@ -54,15 +54,30 @@ describe('rdpSessionOptions drive', () => {
   });
 });
 
+describe('keyboard layout', () => {
+  it('validates an input locale identifier', () => {
+    assert.equal(validateRdpExtra({ keyboardLayout: 0 }), null);
+    assert.equal(validateRdpExtra({ keyboardLayout: 0x20409 }), null);
+    assert.notEqual(validateRdpExtra({ keyboardLayout: -1 }), null);
+    assert.notEqual(validateRdpExtra({ keyboardLayout: 0x1_0000_0000 }), null);
+    assert.notEqual(validateRdpExtra({ keyboardLayout: '0409' }), null);
+  });
+
+  it('reads a stored layout and defaults to the server layout', () => {
+    assert.equal(rdpSessionOptions(JSON.stringify({ keyboardLayout: 0x809 })).keyboardLayout, 0x809);
+    assert.equal(rdpSessionOptions(JSON.stringify({ keyboardLayout: 'x' })).keyboardLayout, 0);
+  });
+});
+
 describe('rdpSessionOptions', () => {
   it('defaults when nothing is stored or the JSON is broken', () => {
-    assert.deepEqual(rdpSessionOptions(null), { h264: true, performanceFlags: 0x86, monitors: 1, drive: false });
-    assert.deepEqual(rdpSessionOptions('{not json'), { h264: true, performanceFlags: 0x86, monitors: 1, drive: false });
-    assert.deepEqual(rdpSessionOptions('[1]'), { h264: true, performanceFlags: 0x86, monitors: 1, drive: false });
+    assert.deepEqual(rdpSessionOptions(null), { h264: true, performanceFlags: 0x86, monitors: 1, drive: false, keyboardLayout: 0 });
+    assert.deepEqual(rdpSessionOptions('{not json'), { h264: true, performanceFlags: 0x86, monitors: 1, drive: false, keyboardLayout: 0 });
+    assert.deepEqual(rdpSessionOptions('[1]'), { h264: true, performanceFlags: 0x86, monitors: 1, drive: false, keyboardLayout: 0 });
   });
 
   it('reads h264 and ignores unrelated fields', () => {
-    assert.deepEqual(rdpSessionOptions(JSON.stringify({ h264: false, secret: 'x' })), { h264: false, performanceFlags: 0x86, monitors: 1, drive: false });
+    assert.deepEqual(rdpSessionOptions(JSON.stringify({ h264: false, secret: 'x' })), { h264: false, performanceFlags: 0x86, monitors: 1, drive: false, keyboardLayout: 0 });
   });
 
   it('reads stored performanceFlags and drops invalid ones', () => {

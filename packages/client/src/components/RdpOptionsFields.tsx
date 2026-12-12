@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import {
   DEFAULT_PERFORMANCE_FLAGS,
+  KEYBOARD_LAYOUTS,
   LOW_BANDWIDTH_PERFORMANCE_FLAGS,
   PERFORMANCE_FLAG_OPTIONS,
   performanceFeatureOn,
@@ -104,6 +105,25 @@ export function RdpOptionsFields({ value, onChange }: RdpOptionsFieldsProps) {
       </div>
 
       <label className="block text-xs font-medium text-text-secondary mt-1">Devices</label>
+      <div className="rounded border border-border bg-surface px-3 py-2">
+        <label className="flex items-center justify-between gap-2">
+          <span className="text-xs font-medium text-text-primary">Keyboard layout</span>
+          <select
+            value={value.keyboardLayout}
+            onChange={(e) => set('keyboardLayout', Number(e.target.value))}
+            className="max-w-[60%] px-2 py-1 bg-surface border border-border rounded text-xs text-text-primary focus:outline-hidden focus:ring-2 focus:ring-accent"
+          >
+            {!KEYBOARD_LAYOUTS.some((l) => l.id === value.keyboardLayout) && (
+              <option value={value.keyboardLayout}>Custom (0x{value.keyboardLayout.toString(16).padStart(8, '0')})</option>
+            )}
+            {KEYBOARD_LAYOUTS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+          </select>
+        </label>
+        <p className="text-[11px] text-text-secondary mt-1 leading-tight">
+          The layout Windows uses for this session. Pick the layout of your physical keyboard so keys type what
+          they show; the Unicode keyboard switch in the session works around a mismatch instead.
+        </p>
+      </div>
       <Switch
         checked={value.driveRedirection}
         onChange={(v) => set('driveRedirection', v)}
