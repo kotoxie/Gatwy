@@ -1224,6 +1224,17 @@ function runMigrations() {
         );
       },
     },
+    {
+      // What's New dialog: the last version each user has seen it for. Existing users get ''
+      // (seen nothing, so they see the next release's notes). Users created later start
+      // at NULL, which the What's New route turns into the running version: nothing is
+      // "new" to someone who just joined.
+      version: 28,
+      run: (database: Database) => {
+        try { database.run('ALTER TABLE users ADD COLUMN whats_new_seen_version TEXT'); } catch { /* already exists */ }
+        database.run("UPDATE users SET whats_new_seen_version = '' WHERE whats_new_seen_version IS NULL");
+      },
+    },
   ];
 
   // Several migrations (v5, v13, v14, v18, v24) rebuild a table via CREATE-new/

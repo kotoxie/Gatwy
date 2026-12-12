@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url);
 
 // Read version from root package.json at startup
 const rootPkg = require(path.resolve(__dirname, '../../../../package.json')) as { version: string };
-const CURRENT_VERSION: string = rootPkg.version;
+export const CURRENT_VERSION: string = rootPkg.version;
 
 const GITHUB_REPO = 'kotoxie/gatwy';
 const CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
