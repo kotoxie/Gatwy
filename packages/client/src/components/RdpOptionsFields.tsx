@@ -127,14 +127,9 @@ export function RdpOptionsFields({ value, onChange }: RdpOptionsFieldsProps) {
             {KEYBOARD_LAYOUTS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
           </select>
         </Row>
-        <div>
-          <Row label="Browser drive" info="Shows a drive stored in your browser as &quot;Browser on gatwy&quot; in the remote File Explorer. Needs a browser with a private file system; an administrator can turn it off for everyone.">
-            <Switch checked={value.driveRedirection} onChange={(v) => set('driveRedirection', v)} label="Browser drive" />
-          </Row>
-          {value.driveRedirection && (
-            <p className="text-[11px] text-amber-400 mt-1">The remote host can read and write everything in this drive.</p>
-          )}
-        </div>
+        <Row label="Browser drive" info="Shows a drive stored in your browser as &quot;Browser on gatwy&quot; in the remote File Explorer; the remote host can read and write everything in it. Needs a browser with a private file system; an administrator can turn it off for everyone.">
+          <Switch checked={value.driveRedirection} onChange={(v) => set('driveRedirection', v)} label="Browser drive" />
+        </Row>
       </Section>
     </div>
   );
