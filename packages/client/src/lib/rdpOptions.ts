@@ -23,6 +23,21 @@ export const PERFORMANCE_FLAG_OPTIONS = [
 export const DEFAULT_PERFORMANCE_FLAGS = 0x086;
 /** Every visual effect off: the leanest picture for a slow link. */
 export const LOW_BANDWIDTH_PERFORMANCE_FLAGS = 0x06f;
+/** Every visual effect on, including font smoothing and desktop composition. */
+export const BEST_QUALITY_PERFORMANCE_FLAGS = 0x180;
+
+export type QualityPreset = 'default' | 'low' | 'best' | 'custom';
+
+export const QUALITY_PRESETS: { id: Exclude<QualityPreset, 'custom'>; label: string; flags: number }[] = [
+  { id: 'default', label: 'Default', flags: DEFAULT_PERFORMANCE_FLAGS },
+  { id: 'low', label: 'Low bandwidth', flags: LOW_BANDWIDTH_PERFORMANCE_FLAGS },
+  { id: 'best', label: 'Best quality', flags: BEST_QUALITY_PERFORMANCE_FLAGS },
+];
+
+/** The preset these flags correspond to, or 'custom'. */
+export function qualityPresetOf(flags: number): QualityPreset {
+  return QUALITY_PRESETS.find((p) => p.flags === flags)?.id ?? 'custom';
+}
 const PERFORMANCE_FLAGS_MASK = 0x1ef;
 
 /** Whether the feature behind a switch is shown with these flags. */
@@ -129,4 +144,25 @@ export function rdpOptionsToExtra(opts: RdpOptions): Record<string, unknown> {
   if (opts.driveRedirection) out.driveRedirection = true;
   if (opts.keyboardLayout !== 0) out.keyboardLayout = opts.keyboardLayout;
   return out;
+}
+
+/** What a collapsed editor section shows next to its title: only the settings changed from the defaults. */
+export function rdpSectionSummaries(opts: RdpOptions): { display: string; performance: string; devices: string } {
+  const display: string[] = [];
+  if (opts.monitors > 1) display.push(`${opts.monitors} monitors`);
+  if (!opts.h264) display.push('H.264 off');
+
+  const preset = qualityPresetOf(opts.performanceFlags);
+  const performance = preset === 'default'
+    ? ''
+    : preset === 'custom' ? 'Custom' : QUALITY_PRESETS.find((p) => p.id === preset)!.label;
+
+  const devices: string[] = [];
+  if (opts.keyboardLayout !== 0) {
+    const known = KEYBOARD_LAYOUTS.find((l) => l.id === opts.keyboardLayout);
+    devices.push(known ? `${known.label} keyboard` : 'custom keyboard');
+  }
+  if (opts.driveRedirection) devices.push('browser drive');
+
+  return { display: display.join(', '), performance, devices: devices.join(', ') };
 }
