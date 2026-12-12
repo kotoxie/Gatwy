@@ -23,6 +23,8 @@ declare module '@devolutions/iron-remote-desktop-rdp' {
   export interface SessionBuilder {
     destination(dest: string): SessionBuilder;
     proxyAddress(addr: string): SessionBuilder;
+    /** Subprotocols offered on the proxy WebSocket; an empty array offers none. */
+    webSocketProtocols(protocols: string[]): SessionBuilder;
     authToken(token: string): SessionBuilder;
     desktopSize(size: DesktopSize): SessionBuilder;
     renderCanvas(canvas: HTMLCanvasElement): SessionBuilder;

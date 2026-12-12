@@ -42,6 +42,10 @@ let keyboardLayout: typeof import('@devolutions/iron-remote-desktop-rdp').keyboa
 const DRIVE_DEVICE_ID = 1;
 /** Shown on the host as "Browser on gatwy". */
 const DRIVE_NAME = 'Browser';
+
+/** Must match packages/server/src/services/wsTicket.ts. */
+const RDP_SUBPROTOCOL = 'gatwy.rdp';
+const TICKET_SUBPROTOCOL_PREFIX = 'gatwy.ticket.';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let RdpFileTransferProviderClass: (new (options?: any) => any) | null = null;
 
@@ -440,7 +444,10 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         if (cancelled) return;
 
         const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const wsUrl = `${proto}//${window.location.host}/ws/rdp-raw?ticket=${encodeURIComponent(ticket)}&connectionId=${encodeURIComponent(tab.connectionId)}`;
+        // The ticket goes in a WebSocket subprotocol rather than the URL, keeping it out of access and
+        // proxy logs; the server selects only gatwy.rdp, so it is never echoed back.
+        const wsUrl = `${proto}//${window.location.host}/ws/rdp-raw?connectionId=${encodeURIComponent(tab.connectionId)}`;
+        const wsProtocols = [RDP_SUBPROTOCOL, `${TICKET_SUBPROTOCOL_PREFIX}${ticket}`];
 
         setStatus('Connecting...');
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -531,6 +538,7 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         const builder = new SessionBuilder()
           .destination(`${sessionInfo.host}:${sessionInfo.port}`)
           .proxyAddress(wsUrl)
+          .webSocketProtocols(wsProtocols)
           .authToken(ticket)
           .desktopSize(new DesktopSize(canvas.width, canvas.height))
           .renderCanvas(canvas)
