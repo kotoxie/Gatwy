@@ -5,6 +5,7 @@ import { formatDate as formatDateTz } from '../../utils/formatDate';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { RecordingSettings } from './RecordingSettings';
+import { CommandSearch } from './CommandSearch';
 
 interface SessionRow {
   id: string;
@@ -371,8 +372,9 @@ function VideoPlayer({
 }
 
 function RecordingPlayer({
-  sessionId, onClose,
-}: { sessionId: string; onClose: () => void }) {const containerRef = useRef<HTMLDivElement>(null);
+  sessionId, onClose, startAt,
+}: { sessionId: string; onClose: () => void; startAt?: number }) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
 
@@ -488,7 +490,9 @@ function RecordingPlayer({
         setTotalTime(duration);
         setTitle(header.title ?? '');
         setLoading(false);
-        scheduleFrom(0);
+        // Opened from a command search hit: start just before that command.
+        if (startAt && startAt > 0) seekTo(Math.max(0, startAt - 0.5), true);
+        else scheduleFrom(0);
         // Fetch SSH commands in parallel
         fetch(`/api/v1/sessions/${sessionId}/commands`, { credentials: 'include' })
           .then(r => r.ok ? r.json() : null)
@@ -1009,11 +1013,12 @@ export function SessionsHistory() {
   // users who only have sessions.view_own, since saving would just fail with a permissions error.
   const canManageSettings = !!user?.permissions.includes('settings.manage');
   const timezone = useTimezone();
-  const [activeTab, setActiveTab] = useState<'recordings' | 'file-activity' | 'settings'>(canManageSettings ? 'settings' : 'recordings');
+  const [activeTab, setActiveTab] = useState<'recordings' | 'command-search' | 'file-activity' | 'settings'>(canManageSettings ? 'settings' : 'recordings');
   const [sessions, setSessions] = useState<SessionRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [playingProtocol, setPlayingProtocol] = useState<string>('ssh');
+  const [playingStartAt, setPlayingStartAt] = useState<number | undefined>(undefined);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   // Filters
@@ -1110,6 +1115,12 @@ export function SessionsHistory() {
           Terminal Recordings
         </button>
         <button
+          onClick={() => setActiveTab('command-search')}
+          className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${activeTab === 'command-search' ? 'border-accent text-accent' : 'border-transparent text-text-secondary hover:text-text-primary'}`}
+        >
+          Command Search
+        </button>
+        <button
           onClick={() => setActiveTab('file-activity')}
           className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${activeTab === 'file-activity' ? 'border-accent text-accent' : 'border-transparent text-text-secondary hover:text-text-primary'}`}
         >
@@ -1181,7 +1192,7 @@ export function SessionsHistory() {
                       <td className="py-2 pr-4 text-xs text-text-secondary">{formatDuration(s.startedAt, s.endedAt)}</td>
                       <td className="py-2 pr-4 text-xs text-text-secondary font-mono">{formatBytes(s.fileSize)}</td>
                       <td className="py-2 pr-4">
-                        <button onClick={() => { setPlayingId(s.id); setPlayingProtocol(s.protocol); }}
+                        <button onClick={() => { setPlayingId(s.id); setPlayingProtocol(s.protocol); setPlayingStartAt(undefined); }}
                           className="px-2 py-1 text-xs bg-accent/10 text-accent rounded hover:bg-accent/20 border border-accent/20 flex items-center gap-1">
                           <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3" /></svg>
                           Play
@@ -1209,14 +1220,19 @@ export function SessionsHistory() {
             </div>
           )}
 
-          {playingId && playingProtocol === 'rdp' && (
-            <VideoPlayer sessionId={playingId} onClose={() => setPlayingId(null)} />
-          )}
-          {playingId && playingProtocol !== 'rdp' && (
-            <RecordingPlayer sessionId={playingId} onClose={() => setPlayingId(null)} />
-          )}
         </>
       ))}
+
+      {activeTab === 'command-search' && (
+        <CommandSearch onPlay={(id, proto, elapsed) => { setPlayingId(id); setPlayingProtocol(proto); setPlayingStartAt(elapsed); }} />
+      )}
+
+      {playingId && playingProtocol === 'rdp' && (
+        <VideoPlayer sessionId={playingId} onClose={() => setPlayingId(null)} />
+      )}
+      {playingId && playingProtocol !== 'rdp' && (
+        <RecordingPlayer key={`${playingId}:${playingStartAt ?? 0}`} sessionId={playingId} startAt={playingStartAt} onClose={() => setPlayingId(null)} />
+      )}
 
       {activeTab === 'file-activity' && <FileActivity />}
       {activeTab === 'settings' && canManageSettings && <RecordingSettings />}

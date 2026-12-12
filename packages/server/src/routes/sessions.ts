@@ -137,6 +137,90 @@ router.get('/', (req: Request, res: Response) => {
   });
 });
 
+const COMMAND_SEARCH_MAX_RESULTS = 200;
+const COMMAND_SEARCH_MAX_QUERY = 200;
+
+/** Escapes LIKE wildcards so the query is matched as literal text. */
+function likeLiteral(text: string): string {
+  return `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+}
+
+// GET /commands/search — find tracked commands across sessions. Same scope as the
+// recording list: sessions.view_any searches everyone, otherwise only the caller's own.
+// Registered before the '/:id/...' routes; '/:id/commands' never matches 'commands/search'.
+router.get('/commands/search', sessionsReadLimiter, (req: Request, res: Response) => {
+  const userId = req.user!.userId;
+  const canViewAny = userCan(req, 'sessions.view_any');
+  const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+  const q = str(req.query.q);
+  if (!q) { res.status(400).json({ error: 'Search text is required' }); return; }
+  if (q.length > COMMAND_SEARCH_MAX_QUERY) { res.status(400).json({ error: 'Search text is too long' }); return; }
+
+  const where: string[] = ["sc.command LIKE ? ESCAPE '\\'"];
+  const params: unknown[] = [likeLiteral(q)];
+  if (!canViewAny) { where.push('s.user_id = ?'); params.push(userId); }
+
+  const protocol = str(req.query.protocol);
+  if (protocol) { where.push('s.protocol = ?'); params.push(protocol); }
+  const username = str(req.query.username);
+  if (username && canViewAny) { where.push('COALESCE(u.username, s.username) = ?'); params.push(username); }
+  const date = /^\d{4}-\d{2}-\d{2}$/;
+  const from = str(req.query.from);
+  if (from) {
+    if (!date.test(from)) { res.status(400).json({ error: 'Invalid from date' }); return; }
+    where.push('sc.timestamp >= ?'); params.push(`${from} 00:00:00`);
+  }
+  const to = str(req.query.to);
+  if (to) {
+    if (!date.test(to)) { res.status(400).json({ error: 'Invalid to date' }); return; }
+    where.push('sc.timestamp <= ?'); params.push(`${to} 23:59:59`);
+  }
+
+  // One extra row tells the client the list was cut off.
+  params.push(COMMAND_SEARCH_MAX_RESULTS + 1);
+  const rows = queryAll<{
+    id: string; session_id: string; timestamp: string; elapsed: number; command: string; output_preview: string | null;
+    protocol: string; recording_path: string | null; connection_name: string | null; username: string | null;
+  }>(
+    `SELECT sc.id, sc.session_id, sc.timestamp, sc.elapsed, sc.command, sc.output_preview,
+            s.protocol, s.recording_path,
+            COALESCE(c.name, s.connection_name) AS connection_name, COALESCE(u.username, s.username) AS username
+     FROM ssh_commands sc
+     JOIN sessions s ON s.id = sc.session_id
+     LEFT JOIN connections c ON c.id = s.connection_id
+     LEFT JOIN users u ON u.id = s.user_id
+     WHERE ${where.join(' AND ')}
+     ORDER BY sc.timestamp DESC, sc.elapsed DESC
+     LIMIT ?`,
+    params,
+  );
+
+  const truncated = rows.length > COMMAND_SEARCH_MAX_RESULTS;
+  const recordingExists = new Map<string, boolean>();
+  res.json({
+    results: rows.slice(0, COMMAND_SEARCH_MAX_RESULTS).map((r) => {
+      let hasRecording = recordingExists.get(r.session_id);
+      if (hasRecording === undefined) {
+        hasRecording = !!r.recording_path && fs.existsSync(r.recording_path);
+        recordingExists.set(r.session_id, hasRecording);
+      }
+      return {
+        id: r.id,
+        sessionId: r.session_id,
+        timestamp: r.timestamp,
+        elapsed: r.elapsed,
+        command: r.command,
+        outputPreview: r.output_preview,
+        protocol: r.protocol,
+        connectionName: r.connection_name,
+        username: r.username,
+        hasRecording,
+      };
+    }),
+    truncated,
+  });
+});
+
 // DELETE / — purge all session history and recordings (sessions.delete permission)
 router.delete('/', requirePermission('sessions.delete'), (req: Request, res: Response) => {
   const userId = req.user!.userId;
