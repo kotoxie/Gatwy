@@ -16,6 +16,10 @@ import { RdpDrivePanel } from './RdpDrivePanel';
 import { useAuth } from '../hooks/useAuth';
 import { DisconnectOverlay } from './DisconnectOverlay';
 import { RdpMobileKeyboard } from './RdpMobileKeyboard';
+import { RdpTouchScreen } from './RdpTouchScreen';
+import { VncTouchPad } from './VncTouchPad';
+import { useIsCoarsePointer } from '../hooks/useIsCoarsePointer';
+import { loadTouchMode, saveTouchMode, type TouchMode } from '../lib/touchMode';
 import { RdpClipboardService } from '../services/rdpClipboard';
 import { RdpFileTransfer, RdpFileTransferHandle } from './RdpFileTransfer';
 
@@ -154,6 +158,13 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
   // channel is not even requested. Turning it off mid-session mutes at once; turning it on needs a
   // reconnect, since the channel is only negotiated when connecting.
   const [soundOn, setSoundOn] = useState(() => localStorage.getItem(SOUND_KEY) !== '0');
+  // Touch input (finger-primary devices only), remembered on this device.
+  const isTouch = useIsCoarsePointer();
+  const [touchMode, setTouchMode] = useState<TouchMode>(() => loadTouchMode('rdp'));
+  const changeTouchMode = useCallback((mode: TouchMode) => {
+    setTouchMode(mode);
+    saveTouchMode('rdp', mode);
+  }, []);
   const soundOnRef = useRef(soundOn);
   const audioPlayerRef = useRef<RdpAudioPlayer | null>(null);
   const [audioChannelOpen, setAudioChannelOpen] = useState(false);
@@ -854,9 +865,12 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         };
 
         const onMouseMove = (e: MouseEvent) => {
-          const scaleX = canvas.width / canvas.clientWidth;
-          const scaleY = canvas.height / canvas.clientHeight;
-          applyEvents(DeviceEvent.mouseMove(Math.round(e.offsetX * scaleX), Math.round(e.offsetY * scaleY)));
+          // From clientX rather than offsetX: same for real mouse events on this border-less
+          // canvas, and also right for the synthetic ones the touch overlays dispatch.
+          const rect = canvas.getBoundingClientRect();
+          const scaleX = canvas.width / rect.width;
+          const scaleY = canvas.height / rect.height;
+          applyEvents(DeviceEvent.mouseMove(Math.round((e.clientX - rect.left) * scaleX), Math.round((e.clientY - rect.top) * scaleY)));
           // Throttled activity tracking for heatmap (every 500ms)
           const now = performance.now();
           if (now - lastMoveEventTime > 500) {
@@ -1205,6 +1219,8 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
             <span className="text-white text-lg font-semibold drop-shadow">Drop files to upload</span>
           </div>
         )}
+        <RdpTouchScreen hostRef={containerRef} enabled={isTouch && status === 'Connected' && touchMode === 'touchscreen'} />
+        <VncTouchPad hostRef={containerRef} enabled={isTouch && status === 'Connected' && touchMode === 'touchpad'} />
       </div>
 
       {/* Mobile soft-keyboard FAB — touch devices only */}
@@ -1382,6 +1398,32 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
           <p className="text-xs text-text-secondary px-2 pb-1 leading-relaxed">
             Sound starts on the next reconnect.
           </p>
+        )}
+
+        {/* Touch mode — finger-primary devices only */}
+        {isTouch && (
+          <div className="flex flex-col gap-1.5 px-2 py-2">
+            <span className="text-sm text-text-primary">Touch</span>
+            <div className="flex rounded-md border border-border overflow-hidden">
+              {(['touchscreen', 'touchpad'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => changeTouchMode(mode)}
+                  className={`flex-1 px-2 py-1.5 text-[11px] transition-colors ${
+                    touchMode === mode ? 'bg-accent text-white' : 'text-text-secondary hover:bg-surface-hover'
+                  }`}
+                >
+                  {mode === 'touchscreen' ? 'Touchscreen' : 'Touchpad'}
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] text-text-secondary leading-tight">
+              {touchMode === 'touchpad'
+                ? 'Move like a laptop trackpad. Tap to click. Hold then drag, or tap then drag, to move windows. Aim with one finger, then tap a second finger for right-click. Two-finger drag scrolls.'
+                : 'Tap where you want to click. Drag to move windows or select. Long-press or two-finger tap for right-click. Two-finger drag scrolls.'}
+            </p>
+          </div>
         )}
 
         {/* Keyboard note */}
