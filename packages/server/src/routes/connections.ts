@@ -10,6 +10,7 @@ import { applyCredential, checkCredentialAssignable, connectionsWithUnshareableC
 import { prepareKey } from '../services/sshKeys.js';
 import { filterListedConnections, isMoonlightWebAvailable, runtimeFeatures } from '../services/moonlightWeb.js';
 import { stripServerManagedExtra } from '../services/moonlightPairing.js';
+import { rdpSessionOptions, validateRdpExtra } from '../services/rdpOptions.js';
 import {
   accessibleSharedGroupIds, connectionAccessWhere, descendantGroupIds, groupOwnedBy,
   editableSharedGroupIds, canWriteSharedGroup, isSharedGroup, isSharedConnection,
@@ -550,6 +551,11 @@ router.post('/', (req: Request, res: Response) => {
     }
   }
 
+  if (protocol === 'rdp') {
+    const rdpError = validateRdpExtra(extraConfig);
+    if (rdpError) { res.status(400).json({ error: rdpError }); return; }
+  }
+
   if (credentialId) {
     // Validated against the folder OWNER, not the caller — an editor linking their own
     // private library credential gets the same hard block the owner would ("Credential
@@ -785,6 +791,11 @@ router.put('/:id', (req: Request, res: Response) => {
     if (sy !== undefined && (typeof sy !== 'number' || !Number.isFinite(sy) || sy < 0.25 || sy > 2)) {
       res.status(400).json({ error: 'Invalid VNC pointer scale' }); return;
     }
+  }
+
+  if (extraConfig !== undefined && (protocol ?? existing.protocol) === 'rdp') {
+    const rdpError = validateRdpExtra(extraConfig);
+    if (rdpError) { res.status(400).json({ error: rdpError }); return; }
   }
 
   const updates: string[] = [];
@@ -1059,6 +1070,8 @@ router.get('/:id/session', (req: Request, res: Response) => {
     username: conn.username || '',
     password,
     ...(vncPointerConfig ? { extraConfig: vncPointerConfig } : {}),
+    // Only the validated RDP options, never the raw blob.
+    ...(conn.protocol === 'rdp' ? { rdpOptions: rdpSessionOptions(conn.extra_config_json) } : {}),
   });
 });
 

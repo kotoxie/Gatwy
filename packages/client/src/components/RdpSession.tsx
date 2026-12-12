@@ -7,6 +7,7 @@ import { whenActive } from '../lib/rdpInputGate';
 import { needsCredentialPrompt, toRdpCredentials } from '../lib/rdpCredentials';
 import { RdpCredentialPrompt } from './RdpCredentialPrompt';
 import { RdpAudioPlayer } from '../lib/rdpAudio';
+import { DEFAULT_RDP_OPTIONS, type RdpOptions } from '../lib/rdpOptions';
 import { DisconnectOverlay } from './DisconnectOverlay';
 import { RdpMobileKeyboard } from './RdpMobileKeyboard';
 import { RdpClipboardService } from '../services/rdpClipboard';
@@ -22,6 +23,7 @@ let credentialsCallback: typeof import('@devolutions/iron-remote-desktop-rdp').c
 let clientName: typeof import('@devolutions/iron-remote-desktop-rdp').clientName | null = null;
 let displayUpdates: typeof import('@devolutions/iron-remote-desktop-rdp').displayUpdates | null = null;
 let audioPlayback: typeof import('@devolutions/iron-remote-desktop-rdp').audioPlayback | null = null;
+let gfxH264: typeof import('@devolutions/iron-remote-desktop-rdp').gfxH264 | null = null;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let RdpFileTransferProviderClass: (new (options?: any) => any) | null = null;
 
@@ -39,6 +41,7 @@ async function initRdp() {
   clientName = rdpModule.clientName;
   displayUpdates = rdpModule.displayUpdates;
   audioPlayback = rdpModule.audioPlayback;
+  gfxH264 = rdpModule.gfxH264;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   RdpFileTransferProviderClass = (rdpModule as any).RdpFileTransferProvider ?? null;
   rdpInitialized = true;
@@ -302,8 +305,10 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
           credentials: 'include',
         });
         if (!sessionRes.ok) throw new Error('Failed to fetch connection credentials');
-        const sessionInfo: { host: string; port: number; username: string; password: string } =
-          await sessionRes.json();
+        const sessionInfo: {
+          host: string; port: number; username: string; password: string; rdpOptions?: Partial<RdpOptions>;
+        } = await sessionRes.json();
+        const rdpOptions: RdpOptions = { ...DEFAULT_RDP_OPTIONS, ...sessionInfo.rdpOptions };
         if (cancelled) return;
 
         // Ask before fetching the WebSocket ticket below, which expires in 30 s.
@@ -513,6 +518,8 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         // Since IronRDP 0.9 the callback is the only way to hand over the account, and CredSSP requires it.
         builder.extension(credentialsCallback!(() => toRdpCredentials(sessionInfo.username, sessionInfo.password)));
         builder.extension(clientName!(RDP_CLIENT_NAME));
+        // IronRDP only offers H.264 when WebCodecs can decode it, so this is safe to leave on.
+        if (gfxH264) builder.extension(gfxH264(rdpOptions.h264));
 
         audioPlayerRef.current?.dispose();
         audioPlayerRef.current = null;
