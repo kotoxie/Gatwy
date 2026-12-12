@@ -132,7 +132,6 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [fileTransferOpen, setFileTransferOpen] = useState(false);
-  const [showFileTransferNewBadge, setShowFileTransferNewBadge] = useState(false);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [fileTransferProvider, setFileTransferProvider] = useState<any>(null);
@@ -271,20 +270,13 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
   useEffect(() => {
     if (status === 'Connected') {
       setPanelOpen(true);
-      setShowFileTransferNewBadge(true);
       if (autoCloseTimer.current) clearTimeout(autoCloseTimer.current);
       autoCloseTimer.current = setTimeout(() => setPanelOpen(false), 3000);
-    } else {
-      setShowFileTransferNewBadge(false);
     }
     return () => {
       if (autoCloseTimer.current) clearTimeout(autoCloseTimer.current);
     };
   }, [status]);
-
-  useEffect(() => {
-    if (fileTransferOpen) setShowFileTransferNewBadge(false);
-  }, [fileTransferOpen]);
 
   // ── Reconnect handler ──────────────────────────────────────────────────────
   const handleReconnect = useCallback(() => {
@@ -1015,7 +1007,6 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
           e.preventDefault();
           setIsDraggingFiles(false);
           setFileTransferOpen(true);
-          setShowFileTransferNewBadge(false);
           await fileTransferRef.current?.handleNativeDrop(e);
         };
 
@@ -1403,7 +1394,7 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         {/* File Transfer */}
         {fileTransferProvider && (
           <button
-            onClick={() => { setFileTransferOpen(o => !o); setDriveOpen(false); setPanelOpen(false); setShowFileTransferNewBadge(false); }}
+            onClick={() => { setFileTransferOpen(o => !o); setDriveOpen(false); setPanelOpen(false); }}
             className="flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-surface-hover text-text-primary text-sm transition-colors text-left w-full"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -1412,11 +1403,6 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
               <line x1="12" y1="15" x2="12" y2="3" />
             </svg>
             File Transfer
-            {showFileTransferNewBadge && (
-              <span className="ml-auto animate-bounce bg-emerald-500 text-white text-xs font-bold rounded-full px-2.5 py-0.5 shadow-md">
-                NEW
-              </span>
-            )}
           </button>
         )}
 
