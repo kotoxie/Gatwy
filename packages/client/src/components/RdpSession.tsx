@@ -24,6 +24,7 @@ let clientName: typeof import('@devolutions/iron-remote-desktop-rdp').clientName
 let displayUpdates: typeof import('@devolutions/iron-remote-desktop-rdp').displayUpdates | null = null;
 let audioPlayback: typeof import('@devolutions/iron-remote-desktop-rdp').audioPlayback | null = null;
 let gfxH264: typeof import('@devolutions/iron-remote-desktop-rdp').gfxH264 | null = null;
+let performanceFlags: typeof import('@devolutions/iron-remote-desktop-rdp').performanceFlags | null = null;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let RdpFileTransferProviderClass: (new (options?: any) => any) | null = null;
 
@@ -42,6 +43,7 @@ async function initRdp() {
   displayUpdates = rdpModule.displayUpdates;
   audioPlayback = rdpModule.audioPlayback;
   gfxH264 = rdpModule.gfxH264;
+  performanceFlags = rdpModule.performanceFlags;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   RdpFileTransferProviderClass = (rdpModule as any).RdpFileTransferProvider ?? null;
   rdpInitialized = true;
@@ -520,6 +522,7 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         builder.extension(clientName!(RDP_CLIENT_NAME));
         // IronRDP only offers H.264 when WebCodecs can decode it, so this is safe to leave on.
         if (gfxH264) builder.extension(gfxH264(rdpOptions.h264));
+        if (performanceFlags) builder.extension(performanceFlags(rdpOptions.performanceFlags));
 
         audioPlayerRef.current?.dispose();
         audioPlayerRef.current = null;

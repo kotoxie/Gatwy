@@ -1,10 +1,23 @@
 // Per-connection RDP options, stored in a connection's extra_config_json and handed to the browser,
 // which applies them to IronRDP. Only the fields below are ever validated or returned.
 
+/**
+ * TS_PERF_* bits of the Extended Info Packet (MS-RDPBCGR 2.2.1.11.1.1.1), without TS_PERF_RESERVED1 (0x10).
+ * Default: what IronRDP sends without the extension (no full-window drag, no menu animations, font smoothing).
+ */
+export const PERFORMANCE_FLAGS_MASK = 0x1ef;
+export const DEFAULT_PERFORMANCE_FLAGS = 0x86;
+
 /** What the browser receives with GET /connections/:id/session for an RDP connection. */
 export interface RdpSessionOptions {
   /** Offer H.264 on the graphics pipeline (the browser still needs a WebCodecs decoder for it). */
   h264: boolean;
+  /** TS_PERF_* visual-experience flags. */
+  performanceFlags: number;
+}
+
+function isPerformanceFlags(v: unknown): v is number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 && (v & ~PERFORMANCE_FLAGS_MASK) === 0;
 }
 
 /** Returns an error message, or null when every RDP field present is valid. */
@@ -13,6 +26,9 @@ export function validateRdpExtra(cfg: unknown): string | null {
   if (typeof cfg !== 'object' || Array.isArray(cfg)) return 'Invalid RDP options';
   const c = cfg as Record<string, unknown>;
   if (c.h264 !== undefined && typeof c.h264 !== 'boolean') return 'Invalid RDP option: h264';
+  if (c.performanceFlags !== undefined && !isPerformanceFlags(c.performanceFlags)) {
+    return 'Invalid RDP option: performanceFlags';
+  }
   return null;
 }
 
@@ -25,5 +41,6 @@ export function rdpSessionOptions(extraConfigJson: string | null): RdpSessionOpt
   } catch { /* defaults */ }
   return {
     h264: c.h264 !== false,
+    performanceFlags: isPerformanceFlags(c.performanceFlags) ? c.performanceFlags : DEFAULT_PERFORMANCE_FLAGS,
   };
 }
