@@ -4,7 +4,8 @@ import { getWsTicket } from '../lib/wsTicket';
 import { ADMIN_DISCONNECT_CODE, ADMIN_DISCONNECT_REASON } from '../lib/adminDisconnect';
 import { rdpKeyAction } from '../lib/rdpKeyboard';
 import { whenActive } from '../lib/rdpInputGate';
-import { toRdpCredentials } from '../lib/rdpCredentials';
+import { needsCredentialPrompt, toRdpCredentials } from '../lib/rdpCredentials';
+import { RdpCredentialPrompt } from './RdpCredentialPrompt';
 import { DisconnectOverlay } from './DisconnectOverlay';
 import { RdpMobileKeyboard } from './RdpMobileKeyboard';
 import { RdpClipboardService } from '../services/rdpClipboard';
@@ -86,6 +87,12 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
   // Set once the user has chosen "Connect anyway", so the automatic retries below (remote desktop handoff,
   // compatibility mode) do not ask again. Only the manual Reconnect button clears it.
   const inUseConfirmedRef = useRef(false);
+  // Sign-in asked for before connecting when the connection has no saved username or password.
+  const [credentialPrompt, setCredentialPrompt] = useState<{ username: string } | null>(null);
+  const credentialResolveRef = useRef<((creds: { username: string; password: string } | null) => void) | null>(null);
+  // What the user typed, kept in memory for this tab's automatic retries only. Cleared by the manual
+  // Reconnect button and after a failed logon, so a wrong password is asked for again.
+  const promptedCredentialsRef = useRef<{ username: string; password: string } | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [fileTransferOpen, setFileTransferOpen] = useState(false);
@@ -207,6 +214,7 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
   const handleReconnect = useCallback(() => {
     disableDisplayControlRef.current = false;
     inUseConfirmedRef.current = false;
+    promptedCredentialsRef.current = null;
     setDisconnected(false);
     setDisconnectMessage('');
     setStatus('Initializing...');
@@ -279,6 +287,25 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         const sessionInfo: { host: string; port: number; username: string; password: string } =
           await sessionRes.json();
         if (cancelled) return;
+
+        // Ask before fetching the WebSocket ticket below, which expires in 30 s.
+        if (needsCredentialPrompt(sessionInfo.username, sessionInfo.password)) {
+          let typed = promptedCredentialsRef.current;
+          if (!typed) {
+            setStatus('Waiting for credentials...');
+            typed = await new Promise<{ username: string; password: string } | null>((resolve) => {
+              credentialResolveRef.current = resolve;
+              setCredentialPrompt({ username: sessionInfo.username });
+            });
+            credentialResolveRef.current = null;
+            setCredentialPrompt(null);
+            if (cancelled) return;
+            if (!typed) { onClose(tab.id); return; }
+            promptedCredentialsRef.current = typed;
+          }
+          sessionInfo.username = typed.username;
+          sessionInfo.password = typed.password;
+        }
 
         const container = containerRef.current!;
         const canvas = document.createElement('canvas');
@@ -917,6 +944,8 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
               3: 'AccessDenied', 4: 'RDCleanPath', 5: 'ProxyConnect', 6: 'NegotiationFailure',
             };
             const kindName = kindNames[kindNum] ?? `Unknown(${kindNum})`;
+            // A rejected logon must not be retried with the same typed password.
+            if (kindNum === 1 || kindNum === 2) promptedCredentialsRef.current = null;
             const backtrace = typeof e.backtrace === 'function' ? e.backtrace() : '';
 
             // Translate internal error codes into user-friendly messages
@@ -968,6 +997,7 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
     return () => {
       cancelled = true;
       inUseResolveRef.current?.(false); // a pending heads-up must not keep the effect waiting
+      credentialResolveRef.current?.(null); // nor a pending sign-in
       window.removeEventListener('gatwy:unauthorized', onRevoked);
       resizeObserver?.disconnect();
       canvasStyleGuard?.disconnect();
@@ -1059,6 +1089,15 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
             </div>
           </div>
         </div>
+      )}
+
+      {/* Sign-in for a connection saved without a username or password */}
+      {credentialPrompt && (
+        <RdpCredentialPrompt
+          initialUsername={credentialPrompt.username}
+          onSubmit={(username, password) => credentialResolveRef.current?.({ username, password })}
+          onCancel={() => credentialResolveRef.current?.(null)}
+        />
       )}
 
       {/* Disconnect overlay */}
