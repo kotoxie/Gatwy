@@ -46,6 +46,50 @@ export interface RdpOptions {
   monitors: number;
   /** Redirect the browser drive to the host (an admin can still disallow it for everyone). */
   driveRedirection: boolean;
+  /** Windows input locale identifier to ask for, such as 0x409 (US); 0 leaves the server's default. */
+  keyboardLayout: number;
+}
+
+/** Common Windows keyboard layouts, as input locale identifiers. 0 keeps the server's own default. */
+export const KEYBOARD_LAYOUTS: { id: number; label: string }[] = [
+  { id: 0x0, label: 'Server default' },
+  { id: 0x0409, label: 'English (United States)' },
+  { id: 0x20409, label: 'English (US International)' },
+  { id: 0x0809, label: 'English (United Kingdom)' },
+  { id: 0x1009, label: 'French (Canada)' },
+  { id: 0x11009, label: 'Canadian Multilingual' },
+  { id: 0x0407, label: 'German' },
+  { id: 0x0807, label: 'German (Switzerland)' },
+  { id: 0x040c, label: 'French' },
+  { id: 0x080c, label: 'French (Belgium)' },
+  { id: 0x100c, label: 'French (Switzerland)' },
+  { id: 0x0410, label: 'Italian' },
+  { id: 0x040a, label: 'Spanish' },
+  { id: 0x080a, label: 'Spanish (Latin America)' },
+  { id: 0x0816, label: 'Portuguese (Portugal)' },
+  { id: 0x0416, label: 'Portuguese (Brazil, ABNT)' },
+  { id: 0x0413, label: 'Dutch' },
+  { id: 0x0406, label: 'Danish' },
+  { id: 0x0414, label: 'Norwegian' },
+  { id: 0x041d, label: 'Swedish' },
+  { id: 0x040b, label: 'Finnish' },
+  { id: 0x0415, label: 'Polish' },
+  { id: 0x0405, label: 'Czech' },
+  { id: 0x040e, label: 'Hungarian' },
+  { id: 0x0408, label: 'Greek' },
+  { id: 0x041f, label: 'Turkish (Q)' },
+  { id: 0x0419, label: 'Russian' },
+  { id: 0x0422, label: 'Ukrainian' },
+  { id: 0x040d, label: 'Hebrew' },
+  { id: 0x0401, label: 'Arabic' },
+  { id: 0x0411, label: 'Japanese' },
+  { id: 0x0412, label: 'Korean' },
+  { id: 0x0804, label: 'Chinese (Simplified)' },
+  { id: 0x0404, label: 'Chinese (Traditional)' },
+];
+
+function isKeyboardLayout(v: unknown): v is number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 0xffffffff;
 }
 
 export const DEFAULT_RDP_OPTIONS: RdpOptions = {
@@ -53,6 +97,7 @@ export const DEFAULT_RDP_OPTIONS: RdpOptions = {
   performanceFlags: DEFAULT_PERFORMANCE_FLAGS,
   monitors: 1,
   driveRedirection: false,
+  keyboardLayout: 0,
 };
 
 function isMonitorCount(v: unknown): v is number {
@@ -71,6 +116,7 @@ export function rdpOptionsFromExtra(extra: Record<string, unknown> | null | unde
     performanceFlags: isPerformanceFlags(c.performanceFlags) ? c.performanceFlags : DEFAULT_PERFORMANCE_FLAGS,
     monitors: isMonitorCount(c.monitors) ? c.monitors : 1,
     driveRedirection: c.driveRedirection === true,
+    keyboardLayout: isKeyboardLayout(c.keyboardLayout) ? c.keyboardLayout : 0,
   };
 }
 
@@ -81,5 +127,6 @@ export function rdpOptionsToExtra(opts: RdpOptions): Record<string, unknown> {
   if (opts.performanceFlags !== DEFAULT_PERFORMANCE_FLAGS) out.performanceFlags = opts.performanceFlags;
   if (opts.monitors !== 1) out.monitors = opts.monitors;
   if (opts.driveRedirection) out.driveRedirection = true;
+  if (opts.keyboardLayout !== 0) out.keyboardLayout = opts.keyboardLayout;
   return out;
 }

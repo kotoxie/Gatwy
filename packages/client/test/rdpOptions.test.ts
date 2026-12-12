@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   DEFAULT_RDP_OPTIONS,
+  KEYBOARD_LAYOUTS,
   LOW_BANDWIDTH_PERFORMANCE_FLAGS,
   PERFORMANCE_FLAG_OPTIONS,
   performanceFeatureOn,
@@ -58,6 +59,14 @@ describe('rdpOptions', () => {
     const extra = rdpOptionsToExtra({ ...DEFAULT_RDP_OPTIONS, driveRedirection: true });
     assert.deepEqual(extra, { driveRedirection: true });
     assert.equal(rdpOptionsFromExtra(extra).driveRedirection, true);
+  });
+
+  it('round-trips a keyboard layout and lists unique layouts', () => {
+    const extra = rdpOptionsToExtra({ ...DEFAULT_RDP_OPTIONS, keyboardLayout: 0x809 });
+    assert.deepEqual(extra, { keyboardLayout: 0x809 });
+    assert.equal(rdpOptionsFromExtra(extra).keyboardLayout, 0x809);
+    assert.equal(rdpOptionsFromExtra({ keyboardLayout: -5 }).keyboardLayout, 0);
+    assert.equal(new Set(KEYBOARD_LAYOUTS.map((l) => l.id)).size, KEYBOARD_LAYOUTS.length);
   });
 
   it('round-trips H.264 off', () => {
