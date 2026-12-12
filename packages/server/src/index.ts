@@ -38,6 +38,7 @@ import databaseRoutes from './routes/database.js';
 import moonlightRoutes from './routes/moonlight.js';
 import { ipRulesMiddleware, guardUpgradesByIpRules } from './middleware/ipRules.js';
 import { createGlobalJsonParser } from './middleware/bodyParsers.js';
+import { bodyTimeout } from './middleware/bodyTimeout.js';
 import { isTrustedProxyAddress } from './services/ip.js';
 import { renderIndexHtml, renderManifest } from './services/indexHtml.js';
 
@@ -79,6 +80,9 @@ async function main() {
   // without a container restart.
   // The predicate lives in services/ip.ts so WebSocket upgrades resolve the client IP the same way.
   app.set('trust proxy', (ip: string) => isTrustedProxyAddress(ip));
+  // First: every request must finish sending its body within 5 min (server.requestTimeout is 2 h for
+  // SFTP uploads, which lift this deadline themselves once authorised). See middleware/bodyTimeout.ts.
+  app.use(bodyTimeout());
   app.use(helmet({
     contentSecurityPolicy: {
       directives: {
@@ -165,7 +169,8 @@ async function main() {
   const server = https.createServer({ cert, key }, app);
   // Node's default requestTimeout (300 s) caps the time allowed to RECEIVE a whole request, which
   // would cut off a large SFTP upload from a slow client halfway. It is a server-wide setting (it
-  // cannot be set per route), so it applies to every route. The SFTP upload route additionally
+  // cannot be set per route), so the bodyTimeout middleware brings every other request back to
+  // 5 min; only the SFTP upload route lifts it, after auth and access checks. That route also
   // aborts when no data arrives for UPLOAD_IDLE_TIMEOUT_MS, so a stalled client cannot hold it open.
   server.requestTimeout = 2 * 60 * 60 * 1000;
 
