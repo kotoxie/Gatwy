@@ -4,6 +4,8 @@ import { pointerScaleToPercent } from '../lib/vncPointerMap';
 import { credentialTypesFor, fetchCredentials, type CredentialSummary } from '../lib/credentials';
 import { CredentialPicker } from './CredentialPicker';
 import { CredentialFormModal } from './CredentialFormModal';
+import { RdpOptionsFields } from './RdpOptionsFields';
+import { DEFAULT_RDP_OPTIONS, rdpOptionsFromExtra, rdpOptionsToExtra, type RdpOptions } from '../lib/rdpOptions';
 import { useAuth } from '../hooks/useAuth';
 import { showToast } from '../hooks/useToast';
 
@@ -249,6 +251,7 @@ export function ConnectionModal({ connection, groups, onClose, onSaved, prefill,
   const [selectedShareRoles, setSelectedShareRoles] = useState<string[]>([]);
   const [selectedShareUsers, setSelectedShareUsers] = useState<string[]>([]);
   const [skipCertValidation, setSkipCertValidation] = useState(true);
+  const [rdpOptions, setRdpOptions] = useState<RdpOptions>(DEFAULT_RDP_OPTIONS);
   const [promptOnConnect, setPromptOnConnect] = useState(false);
   const { user } = useAuth();
   const canShareCredentials = !!user?.permissions.includes('credentials.share');
@@ -309,6 +312,7 @@ export function ConnectionModal({ connection, groups, onClose, onSaved, prefill,
         if (d.tags && Array.isArray(d.tags)) setTags(d.tags);
         if (d.skipCertValidation !== undefined) setSkipCertValidation(!!d.skipCertValidation);
         if (d.extraConfig?.promptOnConnect) setPromptOnConnect(true);
+        if (d.protocol === 'rdp') setRdpOptions(rdpOptionsFromExtra(d.extraConfig));
         {
           const pct = pointerScaleToPercent(Number(d.extraConfig?.pointerScaleX ?? 1));
           setVncScaleChoice(choiceForVncPercent(pct));
@@ -448,6 +452,7 @@ export function ConnectionModal({ connection, groups, onClose, onSaved, prefill,
       }
       if (protocol === 'rdp') {
         body.skipCertValidation = skipCertValidation;
+        body.extraConfig = rdpOptionsToExtra(rdpOptions);
       }
       body.tags = tags;
       const url = connection ? `/api/v1/connections/${connection.id}` : '/api/v1/connections';
@@ -806,6 +811,10 @@ export function ConnectionModal({ connection, groups, onClose, onSaved, prefill,
                 )}
               </div>
             </div>
+          )}
+
+          {protocol === 'rdp' && (
+            <RdpOptionsFields value={rdpOptions} onChange={setRdpOptions} />
           )}
 
           {protocol === 'ssh' && (

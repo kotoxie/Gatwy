@@ -101,6 +101,9 @@ declare module '@devolutions/iron-remote-desktop-rdp' {
     | { type: 'volume'; left: number; right: number }
     | { type: 'close' };
 
+  /** Offer H.264 (AVC420), decoded by WebCodecs; only offered when the browser supports it. */
+  export function gfxH264(enable: boolean): Extension;
+
   /** Remote audio; playback is the page's job. */
   export function audioPlayback(callback: (message: unknown) => void): Extension;
 }
