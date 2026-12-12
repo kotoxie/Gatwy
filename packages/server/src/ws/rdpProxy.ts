@@ -7,7 +7,7 @@ import { isSessionRevoked } from '../services/loginSession.js';
 import { registerWs, unregisterWs } from './wsRegistry.js';
 import { acquireConnection, releaseConnection } from './connectionLimits.js';
 import { addActiveSession, removeActiveSession, targetKey, ADMIN_DISCONNECT_CODE, ADMIN_DISCONNECT_REASON } from './activeSessions.js';
-import { redeemWsTicket } from '../services/wsTicket.js';
+import { RDP_SUBPROTOCOL, redeemWsTicket, ticketFromSubprotocols } from '../services/wsTicket.js';
 import { userHasPermission, wsCanAccess } from '../services/permissions.js';
 import { applyCredential } from '../services/credentials.js';
 import { queryOne, execute } from '../db/helpers.js';
@@ -36,7 +36,11 @@ const RDP_TRACE_ENABLED = process.env.GATWY_RDP_TRACE === '1' || process.env.GAT
 const RDP_TRACE_MAX_EVENTS = Number.parseInt(process.env.GATWY_RDP_TRACE_MAX_EVENTS ?? '300', 10);
 
 export function setupRdpProxy(server: https.Server, basePath = ''): void {
-  const wssRaw = new WebSocketServer({ noServer: true });
+  const wssRaw = new WebSocketServer({
+    noServer: true,
+    // Select only gatwy.rdp, never the ticket the client offers next to it.
+    handleProtocols: (protocols) => (protocols.has(RDP_SUBPROTOCOL) ? RDP_SUBPROTOCOL : false),
+  });
 
   server.on('upgrade', (req: IncomingMessage, socket, head) => {
     const url = parseUpgradeUrl(req);
@@ -275,7 +279,8 @@ export function setupRdpProxy(server: https.Server, basePath = ''): void {
   wssRaw.on('connection', (ws: WebSocket, req: IncomingMessage) => {
     const url = parseUpgradeUrl(req);
     if (!url) { ws.close(4001, 'Bad request'); return; }
-    const ticketId = url.searchParams.get('ticket');
+    // The ticket travels as a subprotocol; the query parameter remains for pages loaded before that.
+    const ticketId = ticketFromSubprotocols(req.headers['sec-websocket-protocol']) ?? url.searchParams.get('ticket');
     const connectionId = url.searchParams.get('connectionId');
     const clientIp = resolveClientIp(req);
 
