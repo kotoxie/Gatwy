@@ -64,12 +64,12 @@ after(() => new Promise<void>((resolve) => server.close(() => {
 describe('GET /:id/session — RDP options', () => {
   it('returns defaults for an RDP connection without stored options', async () => {
     const { json } = await call('GET', '/rdp-default/session');
-    assert.deepEqual(json.rdpOptions, { h264: true });
+    assert.deepEqual(json.rdpOptions, { h264: true, performanceFlags: 0x86 });
   });
 
   it('returns only the validated fields', async () => {
     const { json } = await call('GET', '/rdp-no-h264/session');
-    assert.deepEqual(json.rdpOptions, { h264: false });
+    assert.deepEqual(json.rdpOptions, { h264: false, performanceFlags: 0x86 });
     assert.equal(JSON.stringify(json).includes('secret'), false);
   });
 
@@ -89,6 +89,6 @@ describe('PUT /:id — RDP option validation', () => {
     const { status } = await call('PUT', '/rdp-default', { extraConfig: { h264: false } });
     assert.equal(status, 200);
     const { json } = await call('GET', '/rdp-default/session');
-    assert.deepEqual(json.rdpOptions, { h264: false });
+    assert.deepEqual(json.rdpOptions, { h264: false, performanceFlags: 0x86 });
   });
 });

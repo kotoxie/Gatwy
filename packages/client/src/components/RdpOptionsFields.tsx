@@ -1,5 +1,12 @@
 import type { ReactNode } from 'react';
-import type { RdpOptions } from '../lib/rdpOptions';
+import {
+  DEFAULT_PERFORMANCE_FLAGS,
+  LOW_BANDWIDTH_PERFORMANCE_FLAGS,
+  PERFORMANCE_FLAG_OPTIONS,
+  performanceFeatureOn,
+  setPerformanceFeature,
+  type RdpOptions,
+} from '../lib/rdpOptions';
 
 interface RdpOptionsFieldsProps {
   value: RdpOptions;
@@ -39,6 +46,41 @@ export function RdpOptionsFields({ value, onChange }: RdpOptionsFieldsProps) {
         label="H.264 video"
         hint="Smoother video at lower bandwidth when the browser can decode H.264. Turn off if the picture shows artifacts."
       />
+
+      <div className="rounded border border-border bg-surface px-3 py-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-medium text-text-primary">Visual experience</span>
+          <span className="flex gap-1">
+            <button type="button" onClick={() => set('performanceFlags', LOW_BANDWIDTH_PERFORMANCE_FLAGS)}
+              className="text-[11px] px-2 py-0.5 rounded border border-border text-text-secondary hover:bg-surface-hover">
+              Low bandwidth
+            </button>
+            <button type="button" onClick={() => set('performanceFlags', DEFAULT_PERFORMANCE_FLAGS)}
+              className="text-[11px] px-2 py-0.5 rounded border border-border text-text-secondary hover:bg-surface-hover">
+              Default
+            </button>
+          </span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1 mt-2">
+          {PERFORMANCE_FLAG_OPTIONS.map((option) => {
+            const on = performanceFeatureOn(value.performanceFlags, option);
+            return (
+              <label key={option.bit} className="flex items-center gap-2 text-xs text-text-secondary cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={on}
+                  onChange={(e) => set('performanceFlags', setPerformanceFeature(value.performanceFlags, option, e.target.checked))}
+                  className="accent-accent"
+                />
+                {option.label}
+              </label>
+            );
+          })}
+        </div>
+        <p className="text-[11px] text-text-secondary mt-1.5 leading-tight">
+          Fewer effects means less to send over a slow link. Applies at the next connection.
+        </p>
+      </div>
     </div>
   );
 }

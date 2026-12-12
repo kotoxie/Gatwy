@@ -1,6 +1,46 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { DEFAULT_RDP_OPTIONS, rdpOptionsFromExtra, rdpOptionsToExtra } from '../src/lib/rdpOptions.js';
+import {
+  DEFAULT_RDP_OPTIONS,
+  LOW_BANDWIDTH_PERFORMANCE_FLAGS,
+  PERFORMANCE_FLAG_OPTIONS,
+  performanceFeatureOn,
+  rdpOptionsFromExtra,
+  rdpOptionsToExtra,
+  setPerformanceFeature,
+} from '../src/lib/rdpOptions.js';
+
+const option = (label: string) => PERFORMANCE_FLAG_OPTIONS.find((o) => o.label === label)!;
+
+describe('performance flags', () => {
+  it('reads the IronRDP default as wallpaper and font smoothing on, animations off', () => {
+    const flags = DEFAULT_RDP_OPTIONS.performanceFlags;
+    assert.equal(performanceFeatureOn(flags, option('Desktop wallpaper')), true);
+    assert.equal(performanceFeatureOn(flags, option('Menu and window animations')), false);
+    assert.equal(performanceFeatureOn(flags, option('Font smoothing')), true);
+    assert.equal(performanceFeatureOn(flags, option('Desktop composition')), false);
+  });
+
+  it('sets a disable bit to hide a feature and an enable bit to show one', () => {
+    assert.equal(setPerformanceFeature(0, option('Desktop wallpaper'), false), 0x1);
+    assert.equal(setPerformanceFeature(0x1, option('Desktop wallpaper'), true), 0);
+    assert.equal(setPerformanceFeature(0, option('Desktop composition'), true), 0x100);
+    assert.equal(setPerformanceFeature(0x100, option('Desktop composition'), false), 0);
+  });
+
+  it('turns every feature off in the low-bandwidth preset', () => {
+    for (const o of PERFORMANCE_FLAG_OPTIONS) {
+      assert.equal(performanceFeatureOn(LOW_BANDWIDTH_PERFORMANCE_FLAGS, o), false, o.label);
+    }
+  });
+
+  it('round-trips custom flags and ignores invalid stored ones', () => {
+    const extra = rdpOptionsToExtra({ ...DEFAULT_RDP_OPTIONS, performanceFlags: 0x1 });
+    assert.deepEqual(extra, { performanceFlags: 0x1 });
+    assert.equal(rdpOptionsFromExtra(extra).performanceFlags, 0x1);
+    assert.equal(rdpOptionsFromExtra({ performanceFlags: 0x10 }).performanceFlags, DEFAULT_RDP_OPTIONS.performanceFlags);
+  });
+});
 
 describe('rdpOptions', () => {
   it('defaults a connection without stored options', () => {

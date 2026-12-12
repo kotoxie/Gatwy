@@ -18,16 +18,31 @@ describe('validateRdpExtra', () => {
     assert.equal(validateRdpExtra({ h264: false }), null);
     assert.notEqual(validateRdpExtra({ h264: 'no' }), null);
   });
+
+  it('checks performanceFlags against the defined TS_PERF bits', () => {
+    assert.equal(validateRdpExtra({ performanceFlags: 0 }), null);
+    assert.equal(validateRdpExtra({ performanceFlags: 0x1ef }), null);
+    assert.notEqual(validateRdpExtra({ performanceFlags: 0x10 }), null, 'reserved bit');
+    assert.notEqual(validateRdpExtra({ performanceFlags: 0x200 }), null, 'undefined bit');
+    assert.notEqual(validateRdpExtra({ performanceFlags: -1 }), null);
+    assert.notEqual(validateRdpExtra({ performanceFlags: 1.5 }), null);
+    assert.notEqual(validateRdpExtra({ performanceFlags: '1' }), null);
+  });
 });
 
 describe('rdpSessionOptions', () => {
   it('defaults when nothing is stored or the JSON is broken', () => {
-    assert.deepEqual(rdpSessionOptions(null), { h264: true });
-    assert.deepEqual(rdpSessionOptions('{not json'), { h264: true });
-    assert.deepEqual(rdpSessionOptions('[1]'), { h264: true });
+    assert.deepEqual(rdpSessionOptions(null), { h264: true, performanceFlags: 0x86 });
+    assert.deepEqual(rdpSessionOptions('{not json'), { h264: true, performanceFlags: 0x86 });
+    assert.deepEqual(rdpSessionOptions('[1]'), { h264: true, performanceFlags: 0x86 });
   });
 
   it('reads h264 and ignores unrelated fields', () => {
-    assert.deepEqual(rdpSessionOptions(JSON.stringify({ h264: false, secret: 'x' })), { h264: false });
+    assert.deepEqual(rdpSessionOptions(JSON.stringify({ h264: false, secret: 'x' })), { h264: false, performanceFlags: 0x86 });
+  });
+
+  it('reads stored performanceFlags and drops invalid ones', () => {
+    assert.equal(rdpSessionOptions(JSON.stringify({ performanceFlags: 0x1 })).performanceFlags, 0x1);
+    assert.equal(rdpSessionOptions(JSON.stringify({ performanceFlags: 0x10 })).performanceFlags, 0x86);
   });
 });
