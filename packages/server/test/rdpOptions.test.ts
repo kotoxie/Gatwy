@@ -28,21 +28,34 @@ describe('validateRdpExtra', () => {
     assert.notEqual(validateRdpExtra({ performanceFlags: 1.5 }), null);
     assert.notEqual(validateRdpExtra({ performanceFlags: '1' }), null);
   });
+
+  it('checks the virtual monitor count', () => {
+    assert.equal(validateRdpExtra({ monitors: 1 }), null);
+    assert.equal(validateRdpExtra({ monitors: 4 }), null);
+    assert.notEqual(validateRdpExtra({ monitors: 0 }), null);
+    assert.notEqual(validateRdpExtra({ monitors: 5 }), null);
+    assert.notEqual(validateRdpExtra({ monitors: 2.5 }), null);
+  });
 });
 
 describe('rdpSessionOptions', () => {
   it('defaults when nothing is stored or the JSON is broken', () => {
-    assert.deepEqual(rdpSessionOptions(null), { h264: true, performanceFlags: 0x86 });
-    assert.deepEqual(rdpSessionOptions('{not json'), { h264: true, performanceFlags: 0x86 });
-    assert.deepEqual(rdpSessionOptions('[1]'), { h264: true, performanceFlags: 0x86 });
+    assert.deepEqual(rdpSessionOptions(null), { h264: true, performanceFlags: 0x86, monitors: 1 });
+    assert.deepEqual(rdpSessionOptions('{not json'), { h264: true, performanceFlags: 0x86, monitors: 1 });
+    assert.deepEqual(rdpSessionOptions('[1]'), { h264: true, performanceFlags: 0x86, monitors: 1 });
   });
 
   it('reads h264 and ignores unrelated fields', () => {
-    assert.deepEqual(rdpSessionOptions(JSON.stringify({ h264: false, secret: 'x' })), { h264: false, performanceFlags: 0x86 });
+    assert.deepEqual(rdpSessionOptions(JSON.stringify({ h264: false, secret: 'x' })), { h264: false, performanceFlags: 0x86, monitors: 1 });
   });
 
   it('reads stored performanceFlags and drops invalid ones', () => {
     assert.equal(rdpSessionOptions(JSON.stringify({ performanceFlags: 0x1 })).performanceFlags, 0x1);
     assert.equal(rdpSessionOptions(JSON.stringify({ performanceFlags: 0x10 })).performanceFlags, 0x86);
+  });
+
+  it('reads a stored monitor count and drops an invalid one', () => {
+    assert.equal(rdpSessionOptions(JSON.stringify({ monitors: 3 })).monitors, 3);
+    assert.equal(rdpSessionOptions(JSON.stringify({ monitors: 9 })).monitors, 1);
   });
 });

@@ -107,6 +107,21 @@ declare module '@devolutions/iron-remote-desktop-rdp' {
   /** TS_PERF_* flags of the Extended Info Packet; without it IronRDP sends 0x86. */
   export function performanceFlags(flags: number): Extension;
 
+  /** One monitor in desktop coordinates; right and bottom are inclusive. */
+  export interface MonitorRect {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+    primary: boolean;
+  }
+
+  /** Up to 16 monitors, exactly one primary at (0, 0); overrides the desktop size with their union. */
+  export function monitorLayout(monitors: MonitorRect[]): Extension;
+
+  /** The server's layout at startup and whenever it changes. */
+  export function monitorLayoutCallback(callback: (monitors: MonitorRect[]) => void): Extension;
+
   /** Remote audio; playback is the page's job. */
   export function audioPlayback(callback: (message: unknown) => void): Extension;
 }

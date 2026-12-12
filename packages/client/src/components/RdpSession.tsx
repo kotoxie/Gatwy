@@ -8,6 +8,7 @@ import { needsCredentialPrompt, toRdpCredentials } from '../lib/rdpCredentials';
 import { RdpCredentialPrompt } from './RdpCredentialPrompt';
 import { RdpAudioPlayer } from '../lib/rdpAudio';
 import { DEFAULT_RDP_OPTIONS, type RdpOptions } from '../lib/rdpOptions';
+import { layoutNeedsRebuild, splitMonitors } from '../lib/rdpMonitors';
 import { DisconnectOverlay } from './DisconnectOverlay';
 import { RdpMobileKeyboard } from './RdpMobileKeyboard';
 import { RdpClipboardService } from '../services/rdpClipboard';
@@ -25,6 +26,8 @@ let displayUpdates: typeof import('@devolutions/iron-remote-desktop-rdp').displa
 let audioPlayback: typeof import('@devolutions/iron-remote-desktop-rdp').audioPlayback | null = null;
 let gfxH264: typeof import('@devolutions/iron-remote-desktop-rdp').gfxH264 | null = null;
 let performanceFlags: typeof import('@devolutions/iron-remote-desktop-rdp').performanceFlags | null = null;
+let monitorLayout: typeof import('@devolutions/iron-remote-desktop-rdp').monitorLayout | null = null;
+let monitorLayoutCallback: typeof import('@devolutions/iron-remote-desktop-rdp').monitorLayoutCallback | null = null;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let RdpFileTransferProviderClass: (new (options?: any) => any) | null = null;
 
@@ -44,6 +47,8 @@ async function initRdp() {
   audioPlayback = rdpModule.audioPlayback;
   gfxH264 = rdpModule.gfxH264;
   performanceFlags = rdpModule.performanceFlags;
+  monitorLayout = rdpModule.monitorLayout;
+  monitorLayoutCallback = rdpModule.monitorLayoutCallback;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   RdpFileTransferProviderClass = (rdpModule as any).RdpFileTransferProvider ?? null;
   rdpInitialized = true;
@@ -141,6 +146,25 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
   // Whether the server is currently sending display updates; reset for each new session.
   const displayAllowedRef = useRef(true);
 
+  // ── Virtual monitors ───────────────────────────────────────────────────────
+  // The size a split layout was built for, or null when the session is a single monitor.
+  const splitLayoutRef = useRef<{ width: number; height: number } | null>(null);
+  const relayoutPendingRef = useRef(false);
+  const [monitorInfo, setMonitorInfo] = useState<{ requested: number; reported: number | null } | null>(null);
+
+  // IronRDP's resize only sends a single monitor, which would collapse a split. With a split, a real size
+  // change reconnects instead, so the layout is negotiated again; the Windows session carries on.
+  const resizeSession = useCallback((width: number, height: number) => {
+    const session = sessionRef.current;
+    if (!session || width <= 0 || height <= 0) return;
+    const built = splitLayoutRef.current;
+    if (!built) { session.resize(width, height); return; }
+    if (relayoutPendingRef.current || !layoutNeedsRebuild(built, { width, height })) return;
+    relayoutPendingRef.current = true;
+    setStatus('Re-applying monitor layout...');
+    setReconnectCount((n) => n + 1);
+  }, []);
+
   // A hidden tab (or browser tab) needs no frames: ask the server to stop them, as a desktop client does
   // when minimized, and resume (which repaints everything) once it shows again. A recorded session keeps
   // them, so the recording still shows what happened on screen while nobody was watching.
@@ -201,10 +225,8 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
       // dimensions have settled. A 100 ms timeout ensures we read the correct size.
       if (fsResizeTimer) clearTimeout(fsResizeTimer);
       fsResizeTimer = setTimeout(() => {
-        if (!sessionRef.current || !containerRef.current) return;
-        const w = containerRef.current.clientWidth;
-        const h = Math.max(containerRef.current.clientHeight, 1);
-        if (w > 0 && h > 0) sessionRef.current.resize(w, h);
+        if (!containerRef.current) return;
+        resizeSession(containerRef.current.clientWidth, Math.max(containerRef.current.clientHeight, 1));
       }, 100);
     };
     document.addEventListener('fullscreenchange', onFsChange);
@@ -212,7 +234,7 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
       document.removeEventListener('fullscreenchange', onFsChange);
       if (fsResizeTimer) clearTimeout(fsResizeTimer);
     };
-  }, []);
+  }, [resizeSession]);
 
   // ── Auto-open panel on connect, close after 3 s ────────────────────────────
   useEffect(() => {
@@ -238,6 +260,7 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
     disableDisplayControlRef.current = false;
     inUseConfirmedRef.current = false;
     promptedCredentialsRef.current = null;
+    relayoutPendingRef.current = false;
     setDisconnected(false);
     setDisconnectMessage('');
     setStatus('Initializing...');
@@ -524,6 +547,19 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         if (gfxH264) builder.extension(gfxH264(rdpOptions.h264));
         if (performanceFlags) builder.extension(performanceFlags(rdpOptions.performanceFlags));
 
+        // Virtual monitors: split the canvas into side-by-side monitors for Windows to snap to.
+        const split = monitorLayout ? splitMonitors(canvas.width, canvas.height, rdpOptions.monitors) : null;
+        splitLayoutRef.current = split ? { width: canvas.width, height: canvas.height } : null;
+        setMonitorInfo(split ? { requested: split.length, reported: null } : null);
+        if (split) {
+          builder.extension(monitorLayout!(split));
+          if (monitorLayoutCallback) {
+            builder.extension(monitorLayoutCallback((monitors) => {
+              setMonitorInfo({ requested: split.length, reported: monitors.length });
+            }));
+          }
+        }
+
         audioPlayerRef.current?.dispose();
         audioPlayerRef.current = null;
         if (soundOnRef.current && audioPlayback) {
@@ -568,6 +604,7 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
 
         sessionRef.current = session;
         displayAllowedRef.current = true; // a new session starts with display updates on
+        relayoutPendingRef.current = false;
         setStatus('Connected');
         onStatusChange(tab.id, 'connected');
 
@@ -717,11 +754,8 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         resizeObserver = new ResizeObserver(() => {
           if (resizeTimer) clearTimeout(resizeTimer);
           resizeTimer = setTimeout(() => {
-            if (!sessionRef.current || !containerRef.current) return;
-            const w = containerRef.current.clientWidth;
-            const h = Math.max(containerRef.current.clientHeight, 1);
-            if (w <= 0 || h <= 0) return;
-            sessionRef.current.resize(w, h);
+            if (!containerRef.current) return;
+            resizeSession(containerRef.current.clientWidth, Math.max(containerRef.current.clientHeight, 1));
           }, RESIZE_DEBOUNCE_MS);
         });
         resizeObserver.observe(container);
@@ -1201,6 +1235,13 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         {/* Connection name */}
         <div className="px-1 py-0.5">
           <p className="text-xs text-text-secondary truncate">{tab.name}</p>
+          {monitorInfo && (
+            <p className={`text-xs mt-0.5 ${monitorInfo.reported !== null && monitorInfo.reported < monitorInfo.requested ? 'text-amber-400' : 'text-text-secondary'}`}>
+              {monitorInfo.reported === null || monitorInfo.reported >= monitorInfo.requested
+                ? `${monitorInfo.requested} virtual monitors`
+                : `Host allowed ${monitorInfo.reported} of ${monitorInfo.requested} monitors`}
+            </p>
+          )}
         </div>
 
         {/* Fullscreen */}
