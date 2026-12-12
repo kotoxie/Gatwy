@@ -168,6 +168,8 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
   const soundOnRef = useRef(soundOn);
   const audioPlayerRef = useRef<RdpAudioPlayer | null>(null);
   const [audioChannelOpen, setAudioChannelOpen] = useState(false);
+  // The connection's Audio option: off means the audio channel is never requested.
+  const [connectionAudio, setConnectionAudio] = useState(true);
 
   useEffect(() => {
     soundOnRef.current = soundOn;
@@ -632,7 +634,8 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
 
         audioPlayerRef.current?.dispose();
         audioPlayerRef.current = null;
-        if (soundOnRef.current && audioPlayback) {
+        setConnectionAudio(rdpOptions.audio);
+        if (rdpOptions.audio && soundOnRef.current && audioPlayback) {
           const player = new RdpAudioPlayer(false);
           audioPlayerRef.current = player;
           builder.extension(audioPlayback(player.handle));
@@ -1376,25 +1379,31 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         {/* Sound */}
         <button
           onClick={() => setSoundOn(v => !v)}
+          disabled={!connectionAudio}
           role="switch"
-          aria-checked={soundOn}
+          aria-checked={connectionAudio && soundOn}
           title="Play the remote desktop's audio here. Off means the audio channel is not requested on the next connection, saving bandwidth."
-          className="flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-surface-hover text-text-primary text-sm transition-colors text-left w-full"
+          className="flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-surface-hover text-text-primary text-sm transition-colors text-left w-full disabled:opacity-50 disabled:hover:bg-transparent"
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-            {soundOn ? (
+            {connectionAudio && soundOn ? (
               <path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14" />
             ) : (
               <path d="M23 9l-6 6M17 9l6 6" />
             )}
           </svg>
           <span className="flex-1">Sound</span>
-          <span className={`w-8 h-4 rounded-full relative shrink-0 transition-colors ${soundOn ? 'bg-accent' : 'bg-border'}`}>
-            <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${soundOn ? 'left-4' : 'left-0.5'}`} />
+          <span className={`w-8 h-4 rounded-full relative shrink-0 transition-colors ${connectionAudio && soundOn ? 'bg-accent' : 'bg-border'}`}>
+            <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${connectionAudio && soundOn ? 'left-4' : 'left-0.5'}`} />
           </span>
         </button>
-        {soundOn && !audioChannelOpen && status === 'Connected' && (
+        {!connectionAudio && (
+          <p className="text-xs text-text-secondary px-2 pb-1 leading-relaxed">
+            Audio is turned off for this connection.
+          </p>
+        )}
+        {connectionAudio && soundOn && !audioChannelOpen && status === 'Connected' && (
           <p className="text-xs text-text-secondary px-2 pb-1 leading-relaxed">
             Sound starts on the next reconnect.
           </p>

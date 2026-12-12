@@ -63,6 +63,8 @@ export interface RdpOptions {
   driveRedirection: boolean;
   /** Windows input locale identifier to ask for, such as 0x409 (US); 0 leaves the server's default. */
   keyboardLayout: number;
+  /** Play the host's sound in the browser (each user can still mute it in the session panel). */
+  audio: boolean;
 }
 
 /** Common Windows keyboard layouts, as input locale identifiers. 0 keeps the server's own default. */
@@ -113,6 +115,7 @@ export const DEFAULT_RDP_OPTIONS: RdpOptions = {
   monitors: 1,
   driveRedirection: false,
   keyboardLayout: 0,
+  audio: true,
 };
 
 function isMonitorCount(v: unknown): v is number {
@@ -132,6 +135,7 @@ export function rdpOptionsFromExtra(extra: Record<string, unknown> | null | unde
     monitors: isMonitorCount(c.monitors) ? c.monitors : 1,
     driveRedirection: c.driveRedirection === true,
     keyboardLayout: isKeyboardLayout(c.keyboardLayout) ? c.keyboardLayout : 0,
+    audio: c.audio !== false,
   };
 }
 
@@ -143,6 +147,7 @@ export function rdpOptionsToExtra(opts: RdpOptions): Record<string, unknown> {
   if (opts.monitors !== 1) out.monitors = opts.monitors;
   if (opts.driveRedirection) out.driveRedirection = true;
   if (opts.keyboardLayout !== 0) out.keyboardLayout = opts.keyboardLayout;
+  if (!opts.audio) out.audio = false;
   return out;
 }
 
@@ -162,6 +167,7 @@ export function rdpSectionSummaries(opts: RdpOptions): { display: string; perfor
     const known = KEYBOARD_LAYOUTS.find((l) => l.id === opts.keyboardLayout);
     devices.push(known ? `${known.label} keyboard` : 'custom keyboard');
   }
+  if (!opts.audio) devices.push('audio off');
   if (opts.driveRedirection) devices.push('browser drive');
 
   return { display: display.join(', '), performance, devices: devices.join(', ') };

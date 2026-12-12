@@ -40,12 +40,12 @@ describe('rdpSectionSummaries', () => {
     const s = rdpSectionSummaries({
       ...DEFAULT_RDP_OPTIONS,
       monitors: 2, h264: false, performanceFlags: LOW_BANDWIDTH_PERFORMANCE_FLAGS,
-      keyboardLayout: 0x809, driveRedirection: true,
+      keyboardLayout: 0x809, driveRedirection: true, audio: false,
     });
     assert.deepEqual(s, {
       display: '2 monitors, H.264 off',
       performance: 'Low bandwidth',
-      devices: 'English (United Kingdom) keyboard, browser drive',
+      devices: 'English (United Kingdom) keyboard, audio off, browser drive',
     });
     assert.equal(rdpSectionSummaries({ ...DEFAULT_RDP_OPTIONS, performanceFlags: 0x1 }).performance, 'Custom');
   });
@@ -92,6 +92,10 @@ describe('rdpOptions', () => {
   });
 
   it('keeps the browser drive off unless explicitly on', () => {
+    assert.equal(DEFAULT_RDP_OPTIONS.audio, true);
+    assert.deepEqual(rdpOptionsToExtra({ ...DEFAULT_RDP_OPTIONS, audio: false }), { audio: false });
+    assert.equal(rdpOptionsFromExtra({ audio: false }).audio, false);
+    assert.equal(rdpOptionsFromExtra({ audio: 'no' }).audio, true);
     assert.equal(DEFAULT_RDP_OPTIONS.driveRedirection, false);
     assert.equal(rdpOptionsFromExtra({ driveRedirection: 'yes' }).driveRedirection, false);
     const extra = rdpOptionsToExtra({ ...DEFAULT_RDP_OPTIONS, driveRedirection: true });
