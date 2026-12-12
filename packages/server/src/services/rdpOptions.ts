@@ -23,6 +23,8 @@ export interface RdpSessionOptions {
   drive: boolean;
   /** Windows input locale identifier to ask for, such as 0x409 (US); 0 leaves the server's default. */
   keyboardLayout: number;
+  /** Request the audio channel so the browser can play the host's sound (each user can still mute it). */
+  audio: boolean;
 }
 
 function isKeyboardLayout(v: unknown): v is number {
@@ -53,6 +55,7 @@ export function validateRdpExtra(cfg: unknown): string | null {
     return 'Invalid RDP option: driveRedirection';
   }
   if (c.keyboardLayout !== undefined && !isKeyboardLayout(c.keyboardLayout)) return 'Invalid RDP option: keyboardLayout';
+  if (c.audio !== undefined && typeof c.audio !== 'boolean') return 'Invalid RDP option: audio';
   return null;
 }
 
@@ -72,5 +75,6 @@ export function rdpSessionOptions(extraConfigJson: string | null, driveAllowed =
     monitors: isMonitorCount(c.monitors) ? c.monitors : 1,
     drive: driveAllowed && c.driveRedirection === true,
     keyboardLayout: isKeyboardLayout(c.keyboardLayout) ? c.keyboardLayout : 0,
+    audio: c.audio !== false,
   };
 }

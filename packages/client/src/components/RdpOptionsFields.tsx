@@ -130,6 +130,9 @@ export function RdpOptionsFields({ value, onChange, validateCertificate, onValid
             {KEYBOARD_LAYOUTS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
           </select>
         </Row>
+        <Row label="Audio" info="Plays the remote computer's sound in the browser. Turn off to never open the audio channel for this connection, which saves bandwidth. When on, each user can still mute it from the session panel.">
+          <Switch checked={value.audio} onChange={(v) => set('audio', v)} label="Audio" />
+        </Row>
         <Row label="Browser drive" info="Shows a drive stored in your browser as &quot;Browser on gatwy&quot; in the remote File Explorer; the remote host can read and write everything in it. Needs a browser with a private file system; an administrator can turn it off for everyone.">
           <Switch checked={value.driveRedirection} onChange={(v) => set('driveRedirection', v)} label="Browser drive" />
         </Row>
