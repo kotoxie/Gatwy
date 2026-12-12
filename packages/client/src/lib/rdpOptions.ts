@@ -1,6 +1,8 @@
 // Per-connection RDP options: edited in the connection editor, stored in extraConfig, applied by RdpSession.
 // The server validates the same fields (packages/server/src/services/rdpOptions.ts).
 
+import { MAX_VIRTUAL_MONITORS } from './rdpMonitors';
+
 /**
  * The visual-experience switches, as TS_PERF_* bits of the Extended Info Packet (MS-RDPBCGR 2.2.1.11.1.1.1).
  * Most bits turn a feature off ('disable'); font smoothing and desktop composition turn one on ('enable').
@@ -40,12 +42,19 @@ export interface RdpOptions {
   h264: boolean;
   /** TS_PERF_* visual-experience flags. */
   performanceFlags: number;
+  /** Side-by-side virtual monitors the canvas is split into (1 = no split). */
+  monitors: number;
 }
 
 export const DEFAULT_RDP_OPTIONS: RdpOptions = {
   h264: true,
   performanceFlags: DEFAULT_PERFORMANCE_FLAGS,
+  monitors: 1,
 };
+
+function isMonitorCount(v: unknown): v is number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_VIRTUAL_MONITORS;
+}
 
 function isPerformanceFlags(v: unknown): v is number {
   return typeof v === 'number' && Number.isInteger(v) && v >= 0 && (v & ~PERFORMANCE_FLAGS_MASK) === 0;
@@ -57,6 +66,7 @@ export function rdpOptionsFromExtra(extra: Record<string, unknown> | null | unde
   return {
     h264: c.h264 !== false,
     performanceFlags: isPerformanceFlags(c.performanceFlags) ? c.performanceFlags : DEFAULT_PERFORMANCE_FLAGS,
+    monitors: isMonitorCount(c.monitors) ? c.monitors : 1,
   };
 }
 
@@ -65,5 +75,6 @@ export function rdpOptionsToExtra(opts: RdpOptions): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   if (!opts.h264) out.h264 = false;
   if (opts.performanceFlags !== DEFAULT_PERFORMANCE_FLAGS) out.performanceFlags = opts.performanceFlags;
+  if (opts.monitors !== 1) out.monitors = opts.monitors;
   return out;
 }

@@ -7,6 +7,7 @@ import {
   setPerformanceFeature,
   type RdpOptions,
 } from '../lib/rdpOptions';
+import { MAX_VIRTUAL_MONITORS } from '../lib/rdpMonitors';
 
 interface RdpOptionsFieldsProps {
   value: RdpOptions;
@@ -46,6 +47,26 @@ export function RdpOptionsFields({ value, onChange }: RdpOptionsFieldsProps) {
         label="H.264 video"
         hint="Smoother video at lower bandwidth when the browser can decode H.264. Turn off if the picture shows artifacts."
       />
+
+      <div className="rounded border border-border bg-surface px-3 py-2">
+        <label className="flex items-center justify-between gap-2">
+          <span className="text-xs font-medium text-text-primary">Virtual monitors</span>
+          <select
+            value={value.monitors}
+            onChange={(e) => set('monitors', Number(e.target.value))}
+            className="px-2 py-1 bg-surface border border-border rounded text-xs text-text-primary focus:outline-hidden focus:ring-2 focus:ring-accent"
+          >
+            <option value={1}>1 (no split)</option>
+            {Array.from({ length: MAX_VIRTUAL_MONITORS - 1 }, (_, i) => i + 2).map((n) => (
+              <option key={n} value={n}>{n} side by side</option>
+            ))}
+          </select>
+        </label>
+        <p className="text-[11px] text-text-secondary mt-1 leading-tight">
+          Splits the session window into side-by-side monitors, so Windows maximises and snaps windows per
+          monitor — handy on an ultrawide screen. Resizing the window reconnects to re-apply the split.
+        </p>
+      </div>
 
       <div className="rounded border border-border bg-surface px-3 py-2">
         <div className="flex items-center justify-between gap-2">

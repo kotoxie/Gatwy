@@ -14,6 +14,14 @@ export interface RdpSessionOptions {
   h264: boolean;
   /** TS_PERF_* visual-experience flags. */
   performanceFlags: number;
+  /** Side-by-side virtual monitors the browser splits its canvas into (1 = no split). */
+  monitors: number;
+}
+
+export const MAX_VIRTUAL_MONITORS = 4;
+
+function isMonitorCount(v: unknown): v is number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_VIRTUAL_MONITORS;
 }
 
 function isPerformanceFlags(v: unknown): v is number {
@@ -29,6 +37,7 @@ export function validateRdpExtra(cfg: unknown): string | null {
   if (c.performanceFlags !== undefined && !isPerformanceFlags(c.performanceFlags)) {
     return 'Invalid RDP option: performanceFlags';
   }
+  if (c.monitors !== undefined && !isMonitorCount(c.monitors)) return 'Invalid RDP option: monitors';
   return null;
 }
 
@@ -42,5 +51,6 @@ export function rdpSessionOptions(extraConfigJson: string | null): RdpSessionOpt
   return {
     h264: c.h264 !== false,
     performanceFlags: isPerformanceFlags(c.performanceFlags) ? c.performanceFlags : DEFAULT_PERFORMANCE_FLAGS,
+    monitors: isMonitorCount(c.monitors) ? c.monitors : 1,
   };
 }
