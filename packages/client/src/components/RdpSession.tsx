@@ -6,6 +6,7 @@ import { rdpKeyAction } from '../lib/rdpKeyboard';
 import { whenActive } from '../lib/rdpInputGate';
 import { needsCredentialPrompt, toRdpCredentials } from '../lib/rdpCredentials';
 import { RdpCredentialPrompt } from './RdpCredentialPrompt';
+import { RdpAudioPlayer } from '../lib/rdpAudio';
 import { DisconnectOverlay } from './DisconnectOverlay';
 import { RdpMobileKeyboard } from './RdpMobileKeyboard';
 import { RdpClipboardService } from '../services/rdpClipboard';
@@ -20,6 +21,7 @@ let enableCredssp: ((enable: boolean) => any) | null = null;
 let credentialsCallback: typeof import('@devolutions/iron-remote-desktop-rdp').credentialsCallback | null = null;
 let clientName: typeof import('@devolutions/iron-remote-desktop-rdp').clientName | null = null;
 let displayUpdates: typeof import('@devolutions/iron-remote-desktop-rdp').displayUpdates | null = null;
+let audioPlayback: typeof import('@devolutions/iron-remote-desktop-rdp').audioPlayback | null = null;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let RdpFileTransferProviderClass: (new (options?: any) => any) | null = null;
 
@@ -36,6 +38,7 @@ async function initRdp() {
   credentialsCallback = rdpModule.credentialsCallback;
   clientName = rdpModule.clientName;
   displayUpdates = rdpModule.displayUpdates;
+  audioPlayback = rdpModule.audioPlayback;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   RdpFileTransferProviderClass = (rdpModule as any).RdpFileTransferProvider ?? null;
   rdpInitialized = true;
@@ -48,6 +51,7 @@ const RESIZE_DEBOUNCE_MS = 150;
 // (Ctrl+Tab, Ctrl+W, Ctrl+T, F11, etc.) to our keydown handler instead.
 // OS-level shortcuts (Alt+Tab, Win+R, Win+D) remain with the OS regardless.
 const UNICODE_KEYBOARD_KEY = 'gatwy.rdp.unicodeKeyboard';
+const SOUND_KEY = 'gatwy.rdp.sound';
 const KEYBOARD_LOCK_KEYS = [
   'Tab', 'Escape', 'MetaLeft', 'MetaRight',
   'F1','F2','F3','F4','F5','F6','F7','F8','F9','F10','F11','F12',
@@ -114,6 +118,20 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
     unicodeKeyboardRef.current = unicodeKeyboard;
     localStorage.setItem(UNICODE_KEYBOARD_KEY, unicodeKeyboard ? '1' : '0');
   }, [unicodeKeyboard]);
+
+  // Remote audio is uncompressed PCM (~1.5 Mbit/s while sound plays), so with sound off the audio
+  // channel is not even requested. Turning it off mid-session mutes at once; turning it on needs a
+  // reconnect, since the channel is only negotiated when connecting.
+  const [soundOn, setSoundOn] = useState(() => localStorage.getItem(SOUND_KEY) !== '0');
+  const soundOnRef = useRef(soundOn);
+  const audioPlayerRef = useRef<RdpAudioPlayer | null>(null);
+  const [audioChannelOpen, setAudioChannelOpen] = useState(false);
+
+  useEffect(() => {
+    soundOnRef.current = soundOn;
+    localStorage.setItem(SOUND_KEY, soundOn ? '1' : '0');
+    audioPlayerRef.current?.setMuted(!soundOn);
+  }, [soundOn]);
 
   // Whether the server is currently sending display updates; reset for each new session.
   const displayAllowedRef = useRef(true);
@@ -496,6 +514,15 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         builder.extension(credentialsCallback!(() => toRdpCredentials(sessionInfo.username, sessionInfo.password)));
         builder.extension(clientName!(RDP_CLIENT_NAME));
 
+        audioPlayerRef.current?.dispose();
+        audioPlayerRef.current = null;
+        if (soundOnRef.current && audioPlayback) {
+          const player = new RdpAudioPlayer(false);
+          audioPlayerRef.current = player;
+          builder.extension(audioPlayback(player.handle));
+        }
+        setAudioChannelOpen(!!audioPlayerRef.current);
+
         // Register file transfer extensions on the builder
         if (ftProvider) {
           const ftExtensions = ftProvider.getBuilderExtensions();
@@ -730,6 +757,7 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         };
 
         const onMouseDown = (e: MouseEvent) => {
+          audioPlayerRef.current?.resume(); // browsers only start audio after a gesture
           syncLockKeys(e);
           canvas.focus();
           e.preventDefault();
@@ -784,6 +812,7 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
           // (e.g. the connection modal, search boxes, etc.). The mobile keyboard
           // textarea (data-mobile-keyboard) is allowed through.
           if (isTextInputFocused(true)) return;
+          if (e.type === 'keydown') audioPlayerRef.current?.resume();
 
           const noExtraModifiers = !e.altKey && !e.metaKey;
           const isPasteChord = noExtraModifiers && (
@@ -908,6 +937,8 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
 
         await session.run();
 
+        audioPlayerRef.current?.dispose();
+        audioPlayerRef.current = null;
         clipboardService.dispose();
         if (ftProvider?.dispose) ftProvider.dispose();
         setFileTransferProvider(null);
@@ -1036,6 +1067,8 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         try { sessionRef.current.shutdown(); } catch { /* ignore */ }
         sessionRef.current = null;
       }
+      audioPlayerRef.current?.dispose();
+      audioPlayerRef.current = null;
     };
     // reconnectCount is intentionally included: incrementing it re-runs this effect
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1199,6 +1232,33 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
             <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${unicodeKeyboard ? 'left-4' : 'left-0.5'}`} />
           </span>
         </button>
+
+        {/* Sound */}
+        <button
+          onClick={() => setSoundOn(v => !v)}
+          role="switch"
+          aria-checked={soundOn}
+          title="Play the remote desktop's audio here. Off means the audio channel is not requested on the next connection, saving bandwidth."
+          className="flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-surface-hover text-text-primary text-sm transition-colors text-left w-full"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            {soundOn ? (
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14" />
+            ) : (
+              <path d="M23 9l-6 6M17 9l6 6" />
+            )}
+          </svg>
+          <span className="flex-1">Sound</span>
+          <span className={`w-8 h-4 rounded-full relative shrink-0 transition-colors ${soundOn ? 'bg-accent' : 'bg-border'}`}>
+            <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${soundOn ? 'left-4' : 'left-0.5'}`} />
+          </span>
+        </button>
+        {soundOn && !audioChannelOpen && status === 'Connected' && (
+          <p className="text-xs text-text-secondary px-2 pb-1 leading-relaxed">
+            Sound starts on the next reconnect.
+          </p>
+        )}
 
         {/* Keyboard note */}
         {!isFullscreen && (
