@@ -674,6 +674,7 @@ const FILE_ACTION_LABELS: Record<string, string> = {
   browse: 'Browse',
   download: 'Download',
   upload: 'Upload',
+  upload_failed: 'Upload failed',
   mkdir: 'New Folder',
   delete: 'Delete',
 };

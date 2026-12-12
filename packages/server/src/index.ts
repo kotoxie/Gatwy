@@ -163,6 +163,11 @@ async function main() {
 
   // HTTPS server (created before /mlw so the WS upgrade handler can attach)
   const server = https.createServer({ cert, key }, app);
+  // Node's default requestTimeout (300 s) caps the time allowed to RECEIVE a whole request, which
+  // would cut off a large SFTP upload from a slow client halfway. It is a server-wide setting (it
+  // cannot be set per route), so it applies to every route. The SFTP upload route additionally
+  // aborts when no data arrives for UPLOAD_IDLE_TIMEOUT_MS, so a stalled client cannot hold it open.
+  server.requestTimeout = 2 * 60 * 60 * 1000;
 
   // IP rules also apply to every WebSocket upgrade (ssh/rdp/vnc/telnet//mlw) and to /mlw HTTP:
   // /api/v1 is the only Express mount covered by ipRulesMiddleware. Must come before the

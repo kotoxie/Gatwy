@@ -328,10 +328,17 @@ export function FileBrowser({
           if (xhr.status >= 200 && xhr.status < 300) { resolve(); }
           else {
             try { const d = JSON.parse(xhr.responseText) as { error?: string }; reject(new Error(d.error || 'Upload failed')); }
-            catch { reject(new Error('Upload failed')); }
+            catch {
+              // Not JSON: typically a reverse proxy (nginx) answering before the request reached Gatwy.
+              if (xhr.status === 413) reject(new Error('File too large'));
+              else if (xhr.status === 408 || xhr.status === 504) reject(new Error('Upload timed out'));
+              else reject(new Error('Upload failed'));
+            }
           }
         };
-        xhr.onerror = () => reject(new Error('Upload failed'));
+        xhr.onerror = () => reject(new Error('Upload failed: connection lost or refused by the server'));
+        xhr.onabort = () => reject(new Error('Upload cancelled'));
+        xhr.ontimeout = () => reject(new Error('Upload timed out'));
         xhr.send(file);
       });
       listDir(path);
@@ -744,7 +751,9 @@ export function FileBrowser({
                 <path d="M21 12a9 9 0 1 1-6.219-8.56" />
               </svg>
               <span className="truncate min-w-0">
-                Uploading <span className="font-medium">{uploadProgress.name}</span>
+                {/* All bytes are sent but the server has not answered yet: it is still writing the file to the host. */}
+                {uploadProgress.loaded >= uploadProgress.total ? 'Finalizing ' : 'Uploading '}
+                <span className="font-medium">{uploadProgress.name}</span>
                 {' — '}
                 {formatSize(uploadProgress.loaded)} / {formatSize(uploadProgress.total)}
               </span>

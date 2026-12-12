@@ -23,6 +23,23 @@ export function normalizeBasePath(raw: string | undefined): string {
   return p;
 }
 
+/** Default cap for a single SFTP upload (2 GiB). */
+export const DEFAULT_SFTP_UPLOAD_MAX_BYTES = 2 * 1024 * 1024 * 1024;
+
+/**
+ * Parses SFTP_UPLOAD_MAX_BYTES: a plain positive integer number of bytes. Anything else
+ * (unset, empty, zero, negative, decimal, text) falls back to the default.
+ */
+export function parseUploadMaxBytes(raw: string | undefined): number {
+  if (raw === undefined || raw.trim() === '') return DEFAULT_SFTP_UPLOAD_MAX_BYTES;
+  const value = raw.trim();
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) <= 0) {
+    console.warn(`[Gatwy] Invalid SFTP_UPLOAD_MAX_BYTES "${raw}": using the default of ${DEFAULT_SFTP_UPLOAD_MAX_BYTES} bytes`);
+    return DEFAULT_SFTP_UPLOAD_MAX_BYTES;
+  }
+  return Number(value);
+}
+
 export const config = {
   port: parseInt(process.env.PORT || '7443', 10),
   dataDir: process.env.DATA_DIR || path.resolve(__dirname, '../../..', 'data'),
@@ -32,6 +49,8 @@ export const config = {
   sessionTimeout: process.env.SESSION_TIMEOUT || '90d',
   // Reverse-proxy path prefix Gatwy is served under, e.g. '/sys/ftp'. Defaults to '/' (root),
   basePath: normalizeBasePath(process.env.BASE_PATH),
+  // Largest single file the SFTP upload route streams to the target host (bytes).
+  uploadMaxBytes: parseUploadMaxBytes(process.env.SFTP_UPLOAD_MAX_BYTES),
 
   get dbPath() {
     return path.join(this.dataDir, 'gatwy.db');
