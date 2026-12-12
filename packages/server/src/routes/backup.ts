@@ -6,6 +6,7 @@ import initSqlJs from 'sql.js';
 import { requirePermission, userCan } from '../middleware/auth.js';
 import { logAudit } from '../services/audit.js';
 import { createBackup, restoreBackup, getRecordingsSizeInfo } from '../services/backup.js';
+import { reloadSiemConfig } from '../services/siemForwarder.js';
 import { restoreDbFromBytes, exportDbBytes } from '../db/index.js';
 import { config } from '../config.js';
 import { backupImportLimiter } from '../middleware/rateLimit.js';
@@ -195,6 +196,8 @@ router.post('/import', backupImportLimiter, requirePermission('settings.backup')
 
     // Hot-swap the database (last, so the audit log above isn't lost)
     restoreDbFromBytes(reEncryptedDb);
+    // The restored settings may point the SIEM forwarder somewhere else.
+    reloadSiemConfig();
 
     res.json({
       ok: true,

@@ -8,6 +8,11 @@ import { encrypt, usingFileKey } from '../services/encryption.js';
 import { execute, queryAll } from '../db/helpers.js';
 import { resolveClientIp, validateTrustedProxies } from '../services/ip.js';
 import { isValidIpRule } from '../services/cidr.js';
+import { sessionsActionLimiter } from '../middleware/rateLimit.js';
+import {
+  getSiemStatus, loadSiemConfig, saveSiemConfig, sendSiemTest, validateSiemConfig, SIEM_FACILITIES,
+  type SiemConfig,
+} from '../services/siemForwarder.js';
 
 const router = Router();
 
@@ -124,6 +129,68 @@ router.put('/ip-rules', (req: Request, res: Response) => {
   res.json({ success: true });
 });
 
+// ── SIEM forwarding (settings.manage) ─────────────────────────────────────────
+// Kept off the generic PUT / so every value is validated before the forwarder uses it.
+
+function requireSettingsManage(req: Request, res: Response, next: NextFunction): void {
+  if (!userCan(req, 'settings.manage')) {
+    res.status(403).json({ error: 'Insufficient permissions' });
+    return;
+  }
+  next();
+}
+
+/** Reads a SIEM config from a request body, or returns an error message. */
+function siemConfigFromBody(body: unknown): SiemConfig | string {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return 'Body must be a JSON object';
+  const b = body as Record<string, unknown>;
+  const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+  const cfg: SiemConfig = {
+    enabled: b.enabled === true,
+    host: text(b.host),
+    port: typeof b.port === 'number' ? b.port : Number.parseInt(text(b.port), 10),
+    transport: text(b.transport) as SiemConfig['transport'],
+    facility: typeof b.facility === 'number' ? b.facility : Number.parseInt(text(b.facility), 10),
+    hostname: text(b.hostname),
+    tlsRejectUnauthorized: b.tlsRejectUnauthorized !== false,
+    tlsCa: text(b.tlsCa),
+  };
+  return validateSiemConfig(cfg) ?? cfg;
+}
+
+router.get('/siem', requireSettingsManage, (_req: Request, res: Response) => {
+  res.json({ config: loadSiemConfig(), status: getSiemStatus(), facilities: SIEM_FACILITIES });
+});
+
+router.put('/siem', requireSettingsManage, (req: Request, res: Response) => {
+  const cfg = siemConfigFromBody(req.body);
+  if (typeof cfg === 'string') { res.status(400).json({ error: cfg }); return; }
+  const before = loadSiemConfig();
+  saveSiemConfig(cfg);
+  const summary = (c: SiemConfig) => ({
+    enabled: c.enabled, host: c.host, port: c.port, transport: c.transport, facility: c.facility,
+    hostname: c.hostname, tlsRejectUnauthorized: c.tlsRejectUnauthorized, tlsCa: c.tlsCa ? 'set' : '',
+  });
+  logAudit({
+    userId: req.user!.userId,
+    eventType: 'settings.siem_updated',
+    details: { before: summary(before), after: summary(cfg) },
+    ipAddress: req.ip,
+  });
+  res.json({ config: loadSiemConfig(), status: getSiemStatus() });
+});
+
+router.post('/siem/test', requireSettingsManage, sessionsActionLimiter, async (req: Request, res: Response) => {
+  const cfg = siemConfigFromBody({ ...(req.body as object), enabled: true });
+  if (typeof cfg === 'string') { res.status(400).json({ error: cfg }); return; }
+  try {
+    await sendSiemTest(cfg, { userId: req.user!.userId, username: req.user!.username ?? null });
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : 'Test failed' });
+  }
+});
+
 // GET / — return all settings (settings.manage permission)
 router.get('/', (req: Request, res: Response) => {
   if (!userCan(req, 'settings.manage')) {
@@ -171,6 +238,8 @@ router.put('/', (req: Request, res: Response, next: NextFunction) => {
   const processedUpdates: Record<string, string> = {};
   for (const [key, value] of Object.entries(updates)) {
     if (value === UNCHANGED_SENTINEL) continue;
+    // SIEM settings are validated and applied by PUT /siem only.
+    if (key.startsWith('siem.')) continue;
     if (ENCRYPTED_FIELDS.includes(key) && value) {
       processedUpdates[key] = encrypt(value);
     } else {

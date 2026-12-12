@@ -4,6 +4,7 @@ import { useTimezone } from '../../hooks/useTimezone';
 import { formatDate as formatDateTz } from '../../utils/formatDate';
 import { neutralizeCsvFormula } from '../../lib/csv';
 import { DateTimePicker } from '../DateTimePicker';
+import { SiemSettings } from './SiemSettings';
 
 interface AuditEntry {
   id: string;
@@ -234,7 +235,26 @@ function EventTypeMultiSelect({ eventTypes, selected, onChange }: {
   );
 }
 
+/** Audit section: the event log, plus SIEM forwarding for users who manage settings. */
 export function AuditTrail() {
+  const { user } = useAuth();
+  const canManageSettings = user?.permissions?.includes('settings.manage') ?? false;
+  const [tab, setTab] = useState<'log' | 'siem'>('log');
+  if (!canManageSettings) return <AuditLog />;
+
+  const tabCls = (active: boolean) => `px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${active ? 'border-accent text-accent' : 'border-transparent text-text-secondary hover:text-text-primary'}`;
+  return (
+    <div className="space-y-4">
+      <div className="flex border-b border-border">
+        <button onClick={() => setTab('log')} className={tabCls(tab === 'log')}>Audit Log</button>
+        <button onClick={() => setTab('siem')} className={tabCls(tab === 'siem')}>SIEM Forwarding</button>
+      </div>
+      {tab === 'log' ? <AuditLog /> : <SiemSettings />}
+    </div>
+  );
+}
+
+function AuditLog() {
   const { user } = useAuth();
   const timezone = useTimezone();
   const canViewAny = user?.permissions?.includes('audit.view_any') ?? false;

@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { execute } from '../db/helpers.js';
 import { config } from '../config.js';
+import { forwardAuditEvent } from './siemForwarder.js';
 
 export interface AuditEvent {
   userId?: string | null;
@@ -43,6 +44,9 @@ export function logAudit(event: AuditEvent): void {
   } catch (err) {
     console.error('[Audit] Failed to log event:', err);
   }
+
+  // Forward to the SIEM, if configured. Never throws and never waits on the network.
+  forwardAuditEvent(event);
 
   // Fire notification rules asynchronously — never blocks the request
   import('./notificationRules.js').then(({ evaluateRules }) => {
