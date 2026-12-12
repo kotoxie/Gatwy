@@ -12,6 +12,7 @@ import { logFileSessionEvent } from '../services/fileSession.js';
 import { computeFolderSize } from '../services/folderSize.js';
 import { resolveClientIp } from '../services/ip.js';
 import { connectionAccessGuard } from '../middleware/preBodyGuards.js';
+import { clearBodyTimeout } from '../middleware/bodyTimeout.js';
 import { connectionAccessWhere } from '../services/permissions.js';
 import { config } from '../config.js';
 import {
@@ -223,6 +224,9 @@ router.post('/:connectionId/upload', connectionAccessGuard('sftp', 'ssh'), async
 
   const releaseSlot = acquireUploadSlot(userId);
   if (!releaseSlot) { rejectEarly(429, 'Too many concurrent uploads'); return; }
+  // Authorised and within the limits: the upload may take longer than the global body deadline
+  // (it is still bounded by server.requestTimeout and the idle timeout below).
+  clearBodyTimeout(req);
 
   const stats = { bytes: 0 };
   const hostLost = new AbortController();
