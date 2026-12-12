@@ -36,17 +36,33 @@ describe('validateRdpExtra', () => {
     assert.notEqual(validateRdpExtra({ monitors: 5 }), null);
     assert.notEqual(validateRdpExtra({ monitors: 2.5 }), null);
   });
+
+  it('checks driveRedirection', () => {
+    assert.equal(validateRdpExtra({ driveRedirection: true }), null);
+    assert.notEqual(validateRdpExtra({ driveRedirection: 'yes' }), null);
+  });
+});
+
+describe('rdpSessionOptions drive', () => {
+  it('is off unless the connection turns it on', () => {
+    assert.equal(rdpSessionOptions(null).drive, false);
+    assert.equal(rdpSessionOptions(JSON.stringify({ driveRedirection: true })).drive, true);
+  });
+
+  it('is off whenever the admin disallows it', () => {
+    assert.equal(rdpSessionOptions(JSON.stringify({ driveRedirection: true }), false).drive, false);
+  });
 });
 
 describe('rdpSessionOptions', () => {
   it('defaults when nothing is stored or the JSON is broken', () => {
-    assert.deepEqual(rdpSessionOptions(null), { h264: true, performanceFlags: 0x86, monitors: 1 });
-    assert.deepEqual(rdpSessionOptions('{not json'), { h264: true, performanceFlags: 0x86, monitors: 1 });
-    assert.deepEqual(rdpSessionOptions('[1]'), { h264: true, performanceFlags: 0x86, monitors: 1 });
+    assert.deepEqual(rdpSessionOptions(null), { h264: true, performanceFlags: 0x86, monitors: 1, drive: false });
+    assert.deepEqual(rdpSessionOptions('{not json'), { h264: true, performanceFlags: 0x86, monitors: 1, drive: false });
+    assert.deepEqual(rdpSessionOptions('[1]'), { h264: true, performanceFlags: 0x86, monitors: 1, drive: false });
   });
 
   it('reads h264 and ignores unrelated fields', () => {
-    assert.deepEqual(rdpSessionOptions(JSON.stringify({ h264: false, secret: 'x' })), { h264: false, performanceFlags: 0x86, monitors: 1 });
+    assert.deepEqual(rdpSessionOptions(JSON.stringify({ h264: false, secret: 'x' })), { h264: false, performanceFlags: 0x86, monitors: 1, drive: false });
   });
 
   it('reads stored performanceFlags and drops invalid ones', () => {

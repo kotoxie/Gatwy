@@ -9,6 +9,11 @@ import { RdpCredentialPrompt } from './RdpCredentialPrompt';
 import { RdpAudioPlayer } from '../lib/rdpAudio';
 import { DEFAULT_RDP_OPTIONS, type RdpOptions } from '../lib/rdpOptions';
 import { layoutNeedsRebuild, splitMonitors } from '../lib/rdpMonitors';
+import {
+  BrowserDrive, browserDriveSupported, openBrowserDriveRoot, type DriveDirHandle, type DriveReply,
+} from '../lib/rdpDrive';
+import { RdpDrivePanel } from './RdpDrivePanel';
+import { useAuth } from '../hooks/useAuth';
 import { DisconnectOverlay } from './DisconnectOverlay';
 import { RdpMobileKeyboard } from './RdpMobileKeyboard';
 import { RdpClipboardService } from '../services/rdpClipboard';
@@ -28,6 +33,14 @@ let gfxH264: typeof import('@devolutions/iron-remote-desktop-rdp').gfxH264 | nul
 let performanceFlags: typeof import('@devolutions/iron-remote-desktop-rdp').performanceFlags | null = null;
 let monitorLayout: typeof import('@devolutions/iron-remote-desktop-rdp').monitorLayout | null = null;
 let monitorLayoutCallback: typeof import('@devolutions/iron-remote-desktop-rdp').monitorLayoutCallback | null = null;
+let drives: typeof import('@devolutions/iron-remote-desktop-rdp').drives | null = null;
+let driveRequestCallback: typeof import('@devolutions/iron-remote-desktop-rdp').driveRequestCallback | null = null;
+let driveReply: typeof import('@devolutions/iron-remote-desktop-rdp').driveReply | null = null;
+
+/** RDPDR device ID of the browser drive (unique among drives and printers; there are no printers). */
+const DRIVE_DEVICE_ID = 1;
+/** Shown on the host as "Browser on gatwy". */
+const DRIVE_NAME = 'Browser';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let RdpFileTransferProviderClass: (new (options?: any) => any) | null = null;
 
@@ -49,6 +62,9 @@ async function initRdp() {
   performanceFlags = rdpModule.performanceFlags;
   monitorLayout = rdpModule.monitorLayout;
   monitorLayoutCallback = rdpModule.monitorLayoutCallback;
+  drives = rdpModule.drives;
+  driveRequestCallback = rdpModule.driveRequestCallback;
+  driveReply = rdpModule.driveReply;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   RdpFileTransferProviderClass = (rdpModule as any).RdpFileTransferProvider ?? null;
   rdpInitialized = true;
@@ -151,6 +167,15 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
   const splitLayoutRef = useRef<{ width: number; height: number } | null>(null);
   const relayoutPendingRef = useRef(false);
   const [monitorInfo, setMonitorInfo] = useState<{ requested: number; reported: number | null } | null>(null);
+
+  // ── Browser drive ──────────────────────────────────────────────────────────
+  const { user } = useAuth();
+  const userIdRef = useRef(user?.id ?? '');
+  userIdRef.current = user?.id ?? '';
+  const [driveRoot, setDriveRoot] = useState<DriveDirHandle | null>(null);
+  const [driveOpen, setDriveOpen] = useState(false);
+  const [driveChangeCount, setDriveChangeCount] = useState(0);
+  const [driveAccepted, setDriveAccepted] = useState<boolean | null>(null);
 
   // IronRDP's resize only sends a single monitor, which would collapse a split. With a split, a real size
   // change reconnects instead, so the layout is negotiated again; the Windows session carries on.
@@ -275,6 +300,7 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
     let resizeObserver: ResizeObserver | null = null;
     let resizeTimer: ReturnType<typeof setTimeout> | null = null;
     let canvasStyleGuard: MutationObserver | null = null;
+    let browserDrive: BrowserDrive | null = null;
 
     // Suppress disconnect overlay when session is revoked (global handler redirects to login)
     const onRevoked = () => { sessionRevoked = true; };
@@ -331,9 +357,11 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         });
         if (!sessionRes.ok) throw new Error('Failed to fetch connection credentials');
         const sessionInfo: {
-          host: string; port: number; username: string; password: string; rdpOptions?: Partial<RdpOptions>;
+          host: string; port: number; username: string; password: string;
+          // `drive` is the effective switch: the connection's driveRedirection AND the admin setting.
+          rdpOptions?: Partial<RdpOptions> & { drive?: boolean };
         } = await sessionRes.json();
-        const rdpOptions: RdpOptions = { ...DEFAULT_RDP_OPTIONS, ...sessionInfo.rdpOptions };
+        const rdpOptions: RdpOptions & { drive: boolean } = { ...DEFAULT_RDP_OPTIONS, drive: false, ...sessionInfo.rdpOptions };
         if (cancelled) return;
 
         // Ask before fetching the WebSocket ticket below, which expires in 30 s.
@@ -560,6 +588,34 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
           }
         }
 
+        // Browser drive: allowed by both the connection and the admin (the server folds both into
+        // rdpOptions.drive), and only where the browser has a private file system.
+        let driveReplyTo: ((reply: DriveReply) => void) | null = null;
+        const earlyDriveReplies: DriveReply[] = [];
+        setDriveAccepted(null);
+        if (rdpOptions.drive && drives && driveRequestCallback && driveReply && browserDriveSupported()) {
+          try {
+            const root = await openBrowserDriveRoot(userIdRef.current);
+            if (cancelled) return;
+            browserDrive = new BrowserDrive(
+              root,
+              (reply) => { if (driveReplyTo) driveReplyTo(reply); else earlyDriveReplies.push(reply); },
+              {
+                estimate: () => navigator.storage.estimate(),
+                onAnnounced: (accepted) => setDriveAccepted(accepted),
+                onChange: () => setDriveChangeCount((n) => n + 1),
+              },
+            );
+            builder.extension(drives([{ deviceId: DRIVE_DEVICE_ID, name: DRIVE_NAME }]));
+            builder.extension(driveRequestCallback(browserDrive.handle));
+            setDriveRoot(root);
+          } catch (err) {
+            // e.g. private browsing without OPFS: connect without the drive
+            console.warn('[RDP] Browser drive unavailable:', err);
+            browserDrive = null;
+          }
+        }
+
         audioPlayerRef.current?.dispose();
         audioPlayerRef.current = null;
         if (soundOnRef.current && audioPlayback) {
@@ -605,6 +661,12 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         sessionRef.current = session;
         displayAllowedRef.current = true; // a new session starts with display updates on
         relayoutPendingRef.current = false;
+        if (browserDrive) {
+          driveReplyTo = (reply) => {
+            try { session.invokeExtension(driveReply!(reply)); } catch { /* session closing */ }
+          };
+          earlyDriveReplies.splice(0).forEach(driveReplyTo);
+        }
         setStatus('Connected');
         onStatusChange(tab.id, 'connected');
 
@@ -981,6 +1043,10 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
 
         await session.run();
 
+        void browserDrive?.closeAll();
+        browserDrive = null;
+        setDriveRoot(null);
+        setDriveOpen(false);
         audioPlayerRef.current?.dispose();
         audioPlayerRef.current = null;
         clipboardService.dispose();
@@ -1006,6 +1072,9 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
 
         if (!cancelled) showDisconnect(adminDisconnected ? ADMIN_DISCONNECT_REASON : 'The remote session has ended.');
       } catch (err) {
+        void browserDrive?.closeAll();
+        browserDrive = null;
+        setDriveRoot(null);
         if (!cancelled) {
           // The close event arrives just before run() rejects, so an admin disconnect also lands here.
           if (adminDisconnected) { showDisconnect(ADMIN_DISCONNECT_REASON); return; }
@@ -1113,6 +1182,8 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
       }
       audioPlayerRef.current?.dispose();
       audioPlayerRef.current = null;
+      void browserDrive?.closeAll(); // commit any write the host left open
+      browserDrive = null;
     };
     // reconnectCount is intentionally included: incrementing it re-runs this effect
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1321,7 +1392,7 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         {/* File Transfer */}
         {fileTransferProvider && (
           <button
-            onClick={() => { setFileTransferOpen(o => !o); setPanelOpen(false); setShowFileTransferNewBadge(false); }}
+            onClick={() => { setFileTransferOpen(o => !o); setDriveOpen(false); setPanelOpen(false); setShowFileTransferNewBadge(false); }}
             className="flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-surface-hover text-text-primary text-sm transition-colors text-left w-full"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -1337,7 +1408,31 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
             )}
           </button>
         )}
+
+        {/* Browser drive */}
+        {driveRoot && (
+          <button
+            onClick={() => { setDriveOpen(o => !o); setFileTransferOpen(false); setPanelOpen(false); }}
+            className="flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-surface-hover text-text-primary text-sm transition-colors text-left w-full"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="2" y="13" width="20" height="8" rx="2" />
+              <path d="M5.5 13 8 4h8l2.5 9" />
+              <circle cx="17" cy="17" r="0.5" fill="currentColor" />
+            </svg>
+            Browser drive
+          </button>
+        )}
       </div>
+
+      {/* Browser drive panel */}
+      <RdpDrivePanel
+        root={driveRoot}
+        visible={driveOpen}
+        changeCount={driveChangeCount}
+        accepted={driveAccepted}
+        onClose={() => setDriveOpen(false)}
+      />
 
       {/* File Transfer Panel */}
       <RdpFileTransfer

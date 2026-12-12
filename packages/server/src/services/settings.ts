@@ -32,6 +32,8 @@ const DEFAULTS: Record<string, string> = {
   'rdp.default_port': '3389',
   'rdp.default_width': '1920',
   'rdp.default_height': '1080',
+  // Admin kill switch: when 'false', no RDP session gets a redirected browser drive, whatever the connection says.
+  'rdp.drive_redirection_enabled': 'true',
   'auth.local_enabled': 'true',
   'auth.ldap_enabled': 'false',
   'auth.ldap_url': '',

@@ -102,6 +102,20 @@ export function RdpOptionsFields({ value, onChange }: RdpOptionsFieldsProps) {
           Fewer effects means less to send over a slow link. Applies at the next connection.
         </p>
       </div>
+
+      <label className="block text-xs font-medium text-text-secondary mt-1">Devices</label>
+      <Switch
+        checked={value.driveRedirection}
+        onChange={(v) => set('driveRedirection', v)}
+        label="Browser drive"
+        hint={
+          <>
+            Shows a drive stored in your browser as <span className="font-mono">Browser on gatwy</span> in the
+            remote File Explorer. The remote host can read and write everything in it, so only enable this for hosts
+            you trust. Needs a browser with a private file system; an administrator can turn it off for everyone.
+          </>
+        }
+      />
     </div>
   );
 }

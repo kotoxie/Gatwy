@@ -57,6 +57,7 @@ export function GlobalSettings() {
   const [healthMonitorEnabled, setHealthMonitorEnabled] = useState(true);
   const [autoCloseDisconnected, setAutoCloseDisconnected] = useState(true);
   const [sshMonitorEnabled, setSshMonitorEnabled] = useState(true);
+  const [rdpDriveEnabled, setRdpDriveEnabled] = useState(true);
   const [savingGeneral, setSavingGeneral] = useState(false);
 
   // Logo
@@ -94,6 +95,7 @@ export function GlobalSettings() {
     setHealthMonitorEnabled(settings['health_monitor.enabled'] !== 'false');
     setAutoCloseDisconnected(settings['session.auto_close_disconnected_enabled'] !== 'false');
     setSshMonitorEnabled(settings['ssh.monitor_enabled'] !== 'false');
+    setRdpDriveEnabled(settings['rdp.drive_redirection_enabled'] !== 'false');
     setVersionAuditLog(settings['version.audit_log_checks'] !== 'false');
     setVersionToast(settings['version.toast_feedback'] !== 'false');
     setVersionNotify(settings['version.notify_on_update'] === 'true');
@@ -140,6 +142,7 @@ export function GlobalSettings() {
         'health_monitor.enabled': String(healthMonitorEnabled),
         'session.auto_close_disconnected_enabled': String(autoCloseDisconnected),
         'ssh.monitor_enabled': String(sshMonitorEnabled),
+        'rdp.drive_redirection_enabled': String(rdpDriveEnabled),
       });
       showToast(result.ok ? 'Saved.' : result.error!, result.ok ? 'success' : 'error');
     } catch {
@@ -312,6 +315,13 @@ export function GlobalSettings() {
             <div>
               <span className="text-sm text-text-secondary">SSH server stats footer</span>
               <p className="text-xs text-text-secondary/60 mt-0.5">Default for all users: shows CPU, RAM, network, uptime and disk usage of Linux hosts below SSH terminals. Each user can override it under SSH Terminal settings.</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <Toggle value={rdpDriveEnabled} onChange={setRdpDriveEnabled} />
+            <div>
+              <span className="text-sm text-text-secondary">RDP browser drive</span>
+              <p className="text-xs text-text-secondary/60 mt-0.5">Lets RDP connections that enable it show a drive stored in the user's browser on the remote host, which can read and write it. Turn off to disable it for every connection.</p>
             </div>
           </div>
 

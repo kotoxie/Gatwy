@@ -122,6 +122,15 @@ declare module '@devolutions/iron-remote-desktop-rdp' {
   /** The server's layout at startup and whenever it changes. */
   export function monitorLayoutCallback(callback: (monitors: MonitorRect[]) => void): Extension;
 
+  /** Folders announced to the host as redirected drives, served by the page. */
+  export function drives(list: { deviceId: number; name: string }[]): Extension;
+
+  /** Every file-system request of the host for a redirected drive; each needs a driveReply. */
+  export function driveRequestCallback(cb: (request: import('../lib/rdpDrive').DriveRequest) => void): Extension;
+
+  /** For Session.invokeExtension: the answer to a drive request. */
+  export function driveReply(reply: import('../lib/rdpDrive').DriveReply): Extension;
+
   /** Remote audio; playback is the page's job. */
   export function audioPlayback(callback: (message: unknown) => void): Extension;
 }
