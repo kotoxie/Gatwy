@@ -4,6 +4,7 @@ import { getWsTicket } from '../lib/wsTicket';
 import { ADMIN_DISCONNECT_CODE, ADMIN_DISCONNECT_REASON } from '../lib/adminDisconnect';
 import { rdpKeyAction } from '../lib/rdpKeyboard';
 import { whenActive } from '../lib/rdpInputGate';
+import { toRdpCredentials } from '../lib/rdpCredentials';
 import { DisconnectOverlay } from './DisconnectOverlay';
 import { RdpMobileKeyboard } from './RdpMobileKeyboard';
 import { RdpClipboardService } from '../services/rdpClipboard';
@@ -15,8 +16,14 @@ let Backend: Record<string, unknown> | null = null;
 let displayControl: ((enable: boolean) => any) | null = null;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let enableCredssp: ((enable: boolean) => any) | null = null;
+let credentialsCallback: typeof import('@devolutions/iron-remote-desktop-rdp').credentialsCallback | null = null;
+let clientName: typeof import('@devolutions/iron-remote-desktop-rdp').clientName | null = null;
+let displayUpdates: typeof import('@devolutions/iron-remote-desktop-rdp').displayUpdates | null = null;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let RdpFileTransferProviderClass: (new (options?: any) => any) | null = null;
+
+/** The client name Windows shows for the session, in place of IronRDP's `ironrdp-web`. */
+const RDP_CLIENT_NAME = 'gatwy';
 
 async function initRdp() {
   if (rdpInitialized) return;
@@ -25,6 +32,9 @@ async function initRdp() {
   Backend = rdpModule.Backend as Record<string, unknown>;
   displayControl = rdpModule.displayControl;
   enableCredssp = rdpModule.enableCredssp;
+  credentialsCallback = rdpModule.credentialsCallback;
+  clientName = rdpModule.clientName;
+  displayUpdates = rdpModule.displayUpdates;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   RdpFileTransferProviderClass = (rdpModule as any).RdpFileTransferProvider ?? null;
   rdpInitialized = true;
@@ -98,8 +108,30 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
     localStorage.setItem(UNICODE_KEYBOARD_KEY, unicodeKeyboard ? '1' : '0');
   }, [unicodeKeyboard]);
 
+  // Whether the server is currently sending display updates; reset for each new session.
+  const displayAllowedRef = useRef(true);
+
+  // A hidden tab (or browser tab) needs no frames: ask the server to stop them, as a desktop client does
+  // when minimized, and resume (which repaints everything) once it shows again. A recorded session keeps
+  // them, so the recording still shows what happened on screen while nobody was watching.
+  const syncDisplayUpdates = useCallback(() => {
+    const session = sessionRef.current;
+    if (!session || !displayUpdates) return;
+    const recording = !!mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive';
+    const allow = recording || (isActiveRef.current && document.visibilityState === 'visible');
+    if (allow === displayAllowedRef.current) return;
+    displayAllowedRef.current = allow;
+    try { session.invokeExtension(displayUpdates(allow)); } catch { /* server without Suppress Output */ }
+  }, []);
+
+  useEffect(() => {
+    document.addEventListener('visibilitychange', syncDisplayUpdates);
+    return () => document.removeEventListener('visibilitychange', syncDisplayUpdates);
+  }, [syncDisplayUpdates]);
+
   useEffect(() => {
     isActiveRef.current = isActive;
+    syncDisplayUpdates();
     // Don't leave keys held down on the session the user just switched away from
     if (!isActive) {
       releaseInputsRef.current?.();
@@ -392,8 +424,6 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         canvas.addEventListener('mousemove', onRecMouseMove);
 
         const builder = new SessionBuilder()
-          .username(sessionInfo.username)
-          .password(sessionInfo.password)
           .destination(`${sessionInfo.host}:${sessionInfo.port}`)
           .proxyAddress(wsUrl)
           .authToken(ticket)
@@ -435,6 +465,10 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
           builder.extension(enableCredssp(true));
         }
 
+        // Since IronRDP 0.9 the callback is the only way to hand over the account, and CredSSP requires it.
+        builder.extension(credentialsCallback!(() => toRdpCredentials(sessionInfo.username, sessionInfo.password)));
+        builder.extension(clientName!(RDP_CLIENT_NAME));
+
         // Register file transfer extensions on the builder
         if (ftProvider) {
           const ftExtensions = ftProvider.getBuilderExtensions();
@@ -469,6 +503,7 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         }
 
         sessionRef.current = session;
+        displayAllowedRef.current = true; // a new session starts with display updates on
         setStatus('Connected');
         onStatusChange(tab.id, 'connected');
 
@@ -607,6 +642,9 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
             }
           }
         } catch { /* recording unavailable — ignore */ }
+
+        // Once recording is settled: a session opened in a background tab stops its frames right away.
+        syncDisplayUpdates();
 
         // Clean up the mousemove listener (used for cursor compositing)
         // when session.run() returns — do it in finally block via the session end path
