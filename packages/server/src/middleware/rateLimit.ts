@@ -22,3 +22,6 @@ export const sessionsReadLimiter = limiter(60_000, 120);
 export const sessionsActionLimiter = limiter(60_000, 60);
 export const recordingChunkLimiter = limiter(60_000, 1200);
 export const backupImportLimiter = limiter(15 * 60_000, 10);
+// The client reports each RDP file transfer separately, so a bulk copy sends a burst.
+export const rdpFileTransferLimiter = limiter(60_000, 600);
+export const whatsNewLimiter = limiter(60_000, 60);

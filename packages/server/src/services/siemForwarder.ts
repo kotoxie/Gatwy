@@ -174,6 +174,16 @@ export function loadSiemConfig(): SiemConfig {
   };
 }
 
+const PEM_BEGIN = '-----BEGIN CERTIFICATE-----';
+const PEM_END = '-----END CERTIFICATE-----';
+
+// A BEGIN marker followed, after at least one character, by an END marker. Index lookups
+// rather than a regex, which backtracks quadratically on input repeating the BEGIN marker.
+function looksLikePemCertificate(text: string): boolean {
+  const begin = text.indexOf(PEM_BEGIN);
+  return begin !== -1 && text.indexOf(PEM_END, begin + PEM_BEGIN.length + 1) !== -1;
+}
+
 /** Returns a problem with the submitted settings, or null when they can be saved. */
 export function validateSiemConfig(cfg: SiemConfig): string | null {
   if (cfg.host && (cfg.host.length > 253 || !/^[A-Za-z0-9.:_[\]-]+$/.test(cfg.host))) return 'Host must be a hostname or IP address';
@@ -182,8 +192,8 @@ export function validateSiemConfig(cfg: SiemConfig): string | null {
   if (!['udp', 'tcp', 'tls'].includes(cfg.transport)) return 'Transport must be UDP, TCP or TLS';
   if (!SIEM_FACILITIES.includes(cfg.facility)) return 'Unsupported syslog facility';
   if (cfg.hostname.length > 255 || /[^\x21-\x7e]/.test(cfg.hostname)) return 'Hostname must be printable ASCII without spaces';
-  if (cfg.tlsCa && !/-----BEGIN CERTIFICATE-----[\s\S]+-----END CERTIFICATE-----/.test(cfg.tlsCa)) return 'CA certificate must be PEM encoded';
   if (cfg.tlsCa.length > 64 * 1024) return 'CA certificate is too large';
+  if (cfg.tlsCa && !looksLikePemCertificate(cfg.tlsCa)) return 'CA certificate must be PEM encoded';
   return null;
 }
 

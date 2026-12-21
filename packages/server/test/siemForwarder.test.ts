@@ -128,6 +128,16 @@ describe('syslog formatting', () => {
     assert.match(siem.validateSiemConfig({ ...baseConfig, transport: 'http' as never })!, /Transport/);
     assert.match(siem.validateSiemConfig({ ...baseConfig, facility: 3 })!, /facility/);
     assert.match(siem.validateSiemConfig({ ...baseConfig, tlsCa: 'nope' })!, /PEM/);
+    assert.match(siem.validateSiemConfig({ ...baseConfig, tlsCa: '-----BEGIN CERTIFICATE----------END CERTIFICATE-----' })!, /PEM/);
+    assert.match(siem.validateSiemConfig({ ...baseConfig, tlsCa: '-----END CERTIFICATE-----\nx\n-----BEGIN CERTIFICATE-----' })!, /PEM/);
+    assert.equal(siem.validateSiemConfig({ ...baseConfig, tlsCa: '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n' }), null);
+  });
+
+  it('rejects an oversized CA certificate quickly, before checking its PEM markers', () => {
+    const started = Date.now();
+    const result = siem.validateSiemConfig({ ...baseConfig, tlsCa: '-----BEGIN CERTIFICATE-----'.repeat(50_000) });
+    assert.match(result!, /too large/);
+    assert.ok(Date.now() - started < 1000);
   });
 });
 

@@ -10,7 +10,7 @@ import { config } from '../config.js';
 import { decryptRecording, encryptRecordingFileInPlace, openRdpRecordingFile, type RdpRecordingWriter } from '../services/encryption.js';
 import { resolveClientIp } from '../services/ip.js';
 import { recordingSessionGuard } from '../middleware/preBodyGuards.js';
-import { sessionsReadLimiter, sessionsActionLimiter, recordingChunkLimiter } from '../middleware/rateLimit.js';
+import { sessionsReadLimiter, sessionsActionLimiter, recordingChunkLimiter, rdpFileTransferLimiter } from '../middleware/rateLimit.js';
 import { connectionAccessWhere } from '../services/permissions.js';
 import { listActiveSessions, getActiveSession, endActiveSession, hasActiveSession, isTargetInUseByOthers, targetKey } from '../ws/activeSessions.js';
 
@@ -356,7 +356,7 @@ router.post('/rdp-session', (req: Request, res: Response) => {
 // POST /rdp-file-transfer — audit log an RDP file transfer event (client-side CLIPRDR).
 // The server never sees the transfer itself, so this is a client report: it is accepted only from a
 // user who may use RDP, has a live RDP session on that connection, and can still open the connection.
-router.post('/rdp-file-transfer', requirePermission('protocols.rdp'), (req: Request, res: Response) => {
+router.post('/rdp-file-transfer', rdpFileTransferLimiter, requirePermission('protocols.rdp'), (req: Request, res: Response) => {
   const userId = req.user!.userId;
   const { connectionId, fileName, fileSize, direction } = req.body as {
     connectionId?: unknown; fileName?: unknown; fileSize?: unknown; direction?: unknown;

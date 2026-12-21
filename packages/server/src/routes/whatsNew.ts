@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { authRequired } from '../middleware/auth.js';
+import { whatsNewLimiter } from '../middleware/rateLimit.js';
 import { execute, queryOne } from '../db/helpers.js';
 import { getSetting } from '../services/settings.js';
 import { CURRENT_VERSION } from './version.js';
@@ -8,6 +9,7 @@ import { CURRENT_VERSION } from './version.js';
 // server only remembers, per user, which version the dialog was last seen for.
 const router = Router();
 router.use(authRequired);
+router.use(whatsNewLimiter);
 
 // GET / — the running version and the last version this user saw the dialog for.
 router.get('/', (req: Request, res: Response) => {
