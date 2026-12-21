@@ -422,7 +422,7 @@ export function SettingsPanel({ isOpen, onClose, initialSection }: SettingsPanel
                   key={child.id}
                   role="menuitem"
                   onClick={() => go(child.id)}
-                  className="w-full text-left px-3 py-1.5 text-[13px] text-text-secondary hover:bg-surface-hover hover:text-text-primary"
+                  className="block w-full text-left px-3 py-1.5 text-[13px] text-text-secondary hover:bg-surface-hover hover:text-text-primary"
                 >
                   {child.label}
                 </button>
