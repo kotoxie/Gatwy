@@ -40,10 +40,10 @@ describe('rdpSectionSummaries', () => {
     const s = rdpSectionSummaries({
       ...DEFAULT_RDP_OPTIONS,
       monitors: 2, h264: false, performanceFlags: LOW_BANDWIDTH_PERFORMANCE_FLAGS,
-      keyboardLayout: 0x809, driveRedirection: true, audio: false,
+      keyboardLayout: 0x809, driveRedirection: true, audio: false, hiDpi: true,
     });
     assert.deepEqual(s, {
-      display: '2 monitors, H.264 off',
+      display: '2 monitors, H.264 off, sharp text',
       performance: 'Low bandwidth',
       devices: 'English (United Kingdom) keyboard, audio off, browser drive',
     });
@@ -115,5 +115,13 @@ describe('rdpOptions', () => {
     const extra = rdpOptionsToExtra({ ...DEFAULT_RDP_OPTIONS, h264: false });
     assert.deepEqual(extra, { h264: false });
     assert.equal(rdpOptionsFromExtra(extra).h264, false);
+  });
+
+  it('keeps sharp text off unless explicitly on, and round-trips it', () => {
+    assert.equal(DEFAULT_RDP_OPTIONS.hiDpi, false);
+    assert.equal(rdpOptionsFromExtra({ hiDpi: 'yes' }).hiDpi, false);
+    const extra = rdpOptionsToExtra({ ...DEFAULT_RDP_OPTIONS, hiDpi: true });
+    assert.deepEqual(extra, { hiDpi: true });
+    assert.equal(rdpOptionsFromExtra(extra).hiDpi, true);
   });
 });

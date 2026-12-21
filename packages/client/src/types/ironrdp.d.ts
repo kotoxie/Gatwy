@@ -137,6 +137,9 @@ declare module '@devolutions/iron-remote-desktop-rdp' {
   /** Windows input locale identifier to ask for, such as 0x409 (US); 0 leaves the server's default. */
   export function keyboardLayout(layoutId: number): Extension;
 
+  /** Windows display scale to ask for, in whole percent (100 to 500); pair it with a desktop size in device pixels. */
+  export function desktopScaleFactor(percent: number): Extension;
+
   /** Remote audio; playback is the page's job. */
   export function audioPlayback(callback: (message: unknown) => void): Extension;
 }

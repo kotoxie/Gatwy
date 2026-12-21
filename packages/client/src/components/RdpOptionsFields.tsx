@@ -95,6 +95,9 @@ export function RdpOptionsFields({ value, onChange, validateCertificate, onValid
         <Row label="H.264 video" info="Smoother video at lower bandwidth when the browser can decode H.264. Turn off if the picture shows artifacts.">
           <Switch checked={value.h264} onChange={(v) => set('h264', v)} label="H.264 video" />
         </Row>
+        <Row label="Sharp text on high-resolution screens" info="On a Retina, 4K or other high-density screen, asks Windows for the screen's full resolution and a matching display scale (such as 200%), so text and icons stay the same size but sharp. Sends up to four times the pixels, so it needs more bandwidth and makes recordings larger. Does nothing on an ordinary screen.">
+          <Switch checked={value.hiDpi} onChange={(v) => set('hiDpi', v)} label="Sharp text on high-resolution screens" />
+        </Row>
       </Section>
 
       <Section title="Performance" summary={summary.performance}>

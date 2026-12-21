@@ -25,6 +25,8 @@ export interface RdpSessionOptions {
   keyboardLayout: number;
   /** Request the audio channel so the browser can play the host's sound (each user can still mute it). */
   audio: boolean;
+  /** On a high-density screen, the browser asks for the desktop in device pixels with a matching Windows scale. */
+  hiDpi: boolean;
 }
 
 function isKeyboardLayout(v: unknown): v is number {
@@ -56,6 +58,7 @@ export function validateRdpExtra(cfg: unknown): string | null {
   }
   if (c.keyboardLayout !== undefined && !isKeyboardLayout(c.keyboardLayout)) return 'Invalid RDP option: keyboardLayout';
   if (c.audio !== undefined && typeof c.audio !== 'boolean') return 'Invalid RDP option: audio';
+  if (c.hiDpi !== undefined && typeof c.hiDpi !== 'boolean') return 'Invalid RDP option: hiDpi';
   return null;
 }
 
@@ -76,5 +79,6 @@ export function rdpSessionOptions(extraConfigJson: string | null, driveAllowed =
     drive: driveAllowed && c.driveRedirection === true,
     keyboardLayout: isKeyboardLayout(c.keyboardLayout) ? c.keyboardLayout : 0,
     audio: c.audio !== false,
+    hiDpi: c.hiDpi === true,
   };
 }

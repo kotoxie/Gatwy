@@ -65,6 +65,8 @@ export interface RdpOptions {
   keyboardLayout: number;
   /** Play the host's sound in the browser (each user can still mute it in the session panel). */
   audio: boolean;
+  /** On a high-density screen, ask for the desktop in device pixels with a matching Windows scale. */
+  hiDpi: boolean;
 }
 
 /** Common Windows keyboard layouts, as input locale identifiers. 0 keeps the server's own default. */
@@ -116,6 +118,7 @@ export const DEFAULT_RDP_OPTIONS: RdpOptions = {
   driveRedirection: false,
   keyboardLayout: 0,
   audio: true,
+  hiDpi: false,
 };
 
 function isMonitorCount(v: unknown): v is number {
@@ -136,6 +139,7 @@ export function rdpOptionsFromExtra(extra: Record<string, unknown> | null | unde
     driveRedirection: c.driveRedirection === true,
     keyboardLayout: isKeyboardLayout(c.keyboardLayout) ? c.keyboardLayout : 0,
     audio: c.audio !== false,
+    hiDpi: c.hiDpi === true,
   };
 }
 
@@ -148,6 +152,7 @@ export function rdpOptionsToExtra(opts: RdpOptions): Record<string, unknown> {
   if (opts.driveRedirection) out.driveRedirection = true;
   if (opts.keyboardLayout !== 0) out.keyboardLayout = opts.keyboardLayout;
   if (!opts.audio) out.audio = false;
+  if (opts.hiDpi) out.hiDpi = true;
   return out;
 }
 
@@ -156,6 +161,7 @@ export function rdpSectionSummaries(opts: RdpOptions): { display: string; perfor
   const display: string[] = [];
   if (opts.monitors > 1) display.push(`${opts.monitors} monitors`);
   if (!opts.h264) display.push('H.264 off');
+  if (opts.hiDpi) display.push('sharp text');
 
   const preset = qualityPresetOf(opts.performanceFlags);
   const performance = preset === 'default'

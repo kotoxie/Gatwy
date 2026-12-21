@@ -56,6 +56,19 @@ describe('audio option', () => {
   });
 });
 
+describe('hiDpi option', () => {
+  it('validates it as a boolean', () => {
+    assert.equal(validateRdpExtra({ hiDpi: true }), null);
+    assert.notEqual(validateRdpExtra({ hiDpi: 'yes' }), null);
+  });
+
+  it('defaults to off and is only on when stored as true', () => {
+    assert.equal(rdpSessionOptions(null).hiDpi, false);
+    assert.equal(rdpSessionOptions(JSON.stringify({ hiDpi: true })).hiDpi, true);
+    assert.equal(rdpSessionOptions(JSON.stringify({ hiDpi: 1 })).hiDpi, false);
+  });
+});
+
 describe('rdpSessionOptions drive', () => {
   it('is off unless the connection turns it on', () => {
     assert.equal(rdpSessionOptions(null).drive, false);
@@ -69,7 +82,7 @@ describe('rdpSessionOptions drive', () => {
 
 describe('keyboard layout', () => {
   it('validates an input locale identifier', () => {
-    assert.equal(validateRdpExtra({ keyboardLayout: 0, audio: true }), null);
+    assert.equal(validateRdpExtra({ keyboardLayout: 0, audio: true, hiDpi: false }), null);
     assert.equal(validateRdpExtra({ keyboardLayout: 0x20409 }), null);
     assert.notEqual(validateRdpExtra({ keyboardLayout: -1 }), null);
     assert.notEqual(validateRdpExtra({ keyboardLayout: 0x1_0000_0000 }), null);
@@ -84,13 +97,13 @@ describe('keyboard layout', () => {
 
 describe('rdpSessionOptions', () => {
   it('defaults when nothing is stored or the JSON is broken', () => {
-    assert.deepEqual(rdpSessionOptions(null), { h264: true, performanceFlags: 0x86, monitors: 1, drive: false, keyboardLayout: 0, audio: true });
-    assert.deepEqual(rdpSessionOptions('{not json'), { h264: true, performanceFlags: 0x86, monitors: 1, drive: false, keyboardLayout: 0, audio: true });
-    assert.deepEqual(rdpSessionOptions('[1]'), { h264: true, performanceFlags: 0x86, monitors: 1, drive: false, keyboardLayout: 0, audio: true });
+    assert.deepEqual(rdpSessionOptions(null), { h264: true, performanceFlags: 0x86, monitors: 1, drive: false, keyboardLayout: 0, audio: true, hiDpi: false });
+    assert.deepEqual(rdpSessionOptions('{not json'), { h264: true, performanceFlags: 0x86, monitors: 1, drive: false, keyboardLayout: 0, audio: true, hiDpi: false });
+    assert.deepEqual(rdpSessionOptions('[1]'), { h264: true, performanceFlags: 0x86, monitors: 1, drive: false, keyboardLayout: 0, audio: true, hiDpi: false });
   });
 
   it('reads h264 and ignores unrelated fields', () => {
-    assert.deepEqual(rdpSessionOptions(JSON.stringify({ h264: false, secret: 'x' })), { h264: false, performanceFlags: 0x86, monitors: 1, drive: false, keyboardLayout: 0, audio: true });
+    assert.deepEqual(rdpSessionOptions(JSON.stringify({ h264: false, secret: 'x' })), { h264: false, performanceFlags: 0x86, monitors: 1, drive: false, keyboardLayout: 0, audio: true, hiDpi: false });
   });
 
   it('reads stored performanceFlags and drops invalid ones', () => {

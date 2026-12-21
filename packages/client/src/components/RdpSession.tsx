@@ -10,6 +10,7 @@ import { RdpCredentialPrompt } from './RdpCredentialPrompt';
 import { RdpAudioPlayer } from '../lib/rdpAudio';
 import { DEFAULT_RDP_OPTIONS, type RdpOptions } from '../lib/rdpOptions';
 import { layoutNeedsRebuild, splitMonitors } from '../lib/rdpMonitors';
+import { UNSCALED, cssCursorSize, desktopPixels, displayScale, physicalMillimetres, type DisplayScale } from '../lib/rdpDisplayScale';
 import {
   BrowserDrive, browserDriveSupported, openBrowserDriveRoot, type DriveDirHandle, type DriveReply,
 } from '../lib/rdpDrive';
@@ -42,6 +43,7 @@ let drives: typeof import('@devolutions/iron-remote-desktop-rdp').drives | null 
 let driveRequestCallback: typeof import('@devolutions/iron-remote-desktop-rdp').driveRequestCallback | null = null;
 let driveReply: typeof import('@devolutions/iron-remote-desktop-rdp').driveReply | null = null;
 let keyboardLayout: typeof import('@devolutions/iron-remote-desktop-rdp').keyboardLayout | null = null;
+let desktopScaleFactor: typeof import('@devolutions/iron-remote-desktop-rdp').desktopScaleFactor | null = null;
 
 /** RDPDR device ID of the browser drive (unique among drives and printers; there are no printers). */
 const DRIVE_DEVICE_ID = 1;
@@ -76,12 +78,15 @@ async function initRdp() {
   driveRequestCallback = rdpModule.driveRequestCallback;
   driveReply = rdpModule.driveReply;
   keyboardLayout = rdpModule.keyboardLayout;
+  desktopScaleFactor = rdpModule.desktopScaleFactor ?? null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   RdpFileTransferProviderClass = (rdpModule as any).RdpFileTransferProvider ?? null;
   rdpInitialized = true;
 }
 
 const RESIZE_DEBOUNCE_MS = 150;
+/** How long after connecting a scaled session repeats its scale, once Display Control is likely up. */
+const SCALE_RESEND_MS = 2000;
 
 // Keys locked via Keyboard Lock API when in fullscreen.
 // This lets the browser forward shortcuts it would normally intercept
@@ -187,6 +192,11 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
   const relayoutPendingRef = useRef(false);
   const [monitorInfo, setMonitorInfo] = useState<{ requested: number; reported: number | null } | null>(null);
 
+  // ── Sharp display on high-density screens ──────────────────────────────────
+  // Whether this connection asks for device pixels, and the scale the session currently has.
+  const hiDpiRef = useRef(false);
+  const displayScaleRef = useRef<DisplayScale>(UNSCALED);
+
   // ── Browser drive ──────────────────────────────────────────────────────────
   const { user } = useAuth();
   const userIdRef = useRef(user?.id ?? '');
@@ -198,12 +208,28 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
 
   // IronRDP's resize only sends a single monitor, which would collapse a split. With a split, a real size
   // change reconnects instead, so the layout is negotiated again; the Windows session carries on.
+  // width and height are CSS pixels; a scaled session is resized in device pixels, at the screen's
+  // current ratio (moving the window to another monitor or zooming the page changes it).
   const resizeSession = useCallback((width: number, height: number) => {
     const session = sessionRef.current;
     if (!session || width <= 0 || height <= 0) return;
+    const scale = displayScale(window.devicePixelRatio, hiDpiRef.current, width, height);
+    const px = desktopPixels(width, height, scale);
+    const scaleChanged = scale.percent !== displayScaleRef.current.percent;
     const built = splitLayoutRef.current;
-    if (!built) { session.resize(width, height); return; }
-    if (relayoutPendingRef.current || !layoutNeedsRebuild(built, { width, height })) return;
+    if (!built) {
+      if (scale.percent === 100 && !scaleChanged) {
+        session.resize(px.width, px.height);
+      } else {
+        // The scale goes with every resize, or Windows falls back to 100%; the physical size keeps a
+        // server from ignoring it (IronRDP 0.9 sends none of its own).
+        session.resize(px.width, px.height, scale.percent,
+          physicalMillimetres(px.width, scale.percent), physicalMillimetres(px.height, scale.percent));
+      }
+      displayScaleRef.current = scale;
+      return;
+    }
+    if (relayoutPendingRef.current || (!scaleChanged && !layoutNeedsRebuild(built, px))) return;
     relayoutPendingRef.current = true;
     setStatus('Re-applying monitor layout...');
     setReconnectCount((n) => n + 1);
@@ -312,6 +338,15 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
     let resizeObserver: ResizeObserver | null = null;
     let resizeTimer: ReturnType<typeof setTimeout> | null = null;
     let canvasStyleGuard: MutationObserver | null = null;
+    // A scaled session follows changes of devicePixelRatio, which no resize reports.
+    let ratioQuery: MediaQueryList | null = null;
+    let onRatioChange: (() => void) | null = null;
+    let scaleResendTimer: ReturnType<typeof setTimeout> | null = null;
+    const stopScaleWatch = () => {
+      if (ratioQuery && onRatioChange) ratioQuery.removeEventListener('change', onRatioChange);
+      ratioQuery = null;
+      if (scaleResendTimer) { clearTimeout(scaleResendTimer); scaleResendTimer = null; }
+    };
     let browserDrive: BrowserDrive | null = null;
 
     // Suppress disconnect overlay when session is revoked (global handler redirects to login)
@@ -408,8 +443,16 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         canvas.style.height = '100%';
         canvas.style.display = 'block';
         canvas.tabIndex = 0;
-        canvas.width = container.clientWidth || 1280;
-        canvas.height = container.clientHeight || 720;
+        // A scaled session draws in device pixels; the CSS size stays 100%, so the mouse mapping
+        // (canvas pixels per CSS pixel) holds either way.
+        const cssWidth = container.clientWidth || 1280;
+        const cssHeight = container.clientHeight || 720;
+        hiDpiRef.current = rdpOptions.hiDpi && !!desktopScaleFactor;
+        const startScale = displayScale(window.devicePixelRatio, hiDpiRef.current, cssWidth, cssHeight);
+        displayScaleRef.current = startScale;
+        const startSize = desktopPixels(cssWidth, cssHeight, startScale);
+        canvas.width = startSize.width;
+        canvas.height = startSize.height;
         container.innerHTML = '';
         container.appendChild(canvas);
 
@@ -519,6 +562,29 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         // even before setCursorStyleCallback has fired.
         recCursorImg = defaultArrowImg;
 
+        // The server draws pointers for its own scale: at 200% a 32-pixel arrow arrives as 64 pixels,
+        // which CSS would show at 64 CSS pixels. Shrink it to CSS pixels; the newest pointer wins.
+        let cursorSeq = 0;
+        const setCssCursor = (data: string, hx: number, hy: number) => {
+          const seq = ++cursorSeq;
+          const ratio = displayScaleRef.current.ratio;
+          if (!(ratio > 1)) { canvas.style.cursor = `url(${data}) ${hx} ${hy}, auto`; return; }
+          const src = new Image();
+          src.onload = () => {
+            if (seq !== cursorSeq) return;
+            const size = cssCursorSize(src.naturalWidth, src.naturalHeight, hx, hy, ratio);
+            const c = document.createElement('canvas');
+            c.width = size.width;
+            c.height = size.height;
+            const cx = c.getContext('2d');
+            if (!cx) return;
+            cx.imageSmoothingQuality = 'high';
+            cx.drawImage(src, 0, 0, size.width, size.height);
+            canvas.style.cursor = `url(${c.toDataURL()}) ${size.hotspotX} ${size.hotspotY}, auto`;
+          };
+          src.src = data;
+        };
+
         // ── Click ripple effect (for recording) ──────────────────────────────
         // Draws an expanding, fading circle on each mouse click so reviewers
         // can see exactly where and when clicks happened during playback.
@@ -553,10 +619,11 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
             (kind: string, data: string | undefined, hx: number, hy: number) => {
               // Update CSS cursor for the live session
               if (kind === 'none') {
+                cursorSeq++;
                 canvas.style.cursor = 'none';
                 recCursorVisible = false;
               } else if (kind === 'url' && data) {
-                canvas.style.cursor = `url(${data}) ${hx} ${hy}, auto`;
+                setCssCursor(data, hx, hy);
                 recCursorVisible = true;
                 recCursorHX = hx;
                 recCursorHY = hy;
@@ -565,6 +632,7 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
                 img.src = data;
                 recCursorImg = img;
               } else {
+                cursorSeq++;
                 canvas.style.cursor = 'default';
                 recCursorVisible = true;
                 recCursorHX = 0;
@@ -591,6 +659,7 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         if (gfxH264) builder.extension(gfxH264(rdpOptions.h264));
         if (performanceFlags) builder.extension(performanceFlags(rdpOptions.performanceFlags));
         if (keyboardLayout && rdpOptions.keyboardLayout) builder.extension(keyboardLayout(rdpOptions.keyboardLayout));
+        if (desktopScaleFactor && startScale.percent !== 100) builder.extension(desktopScaleFactor(startScale.percent));
 
         // Virtual monitors: split the canvas into side-by-side monitors for Windows to snap to.
         const split = monitorLayout ? splitMonitors(canvas.width, canvas.height, rdpOptions.monitors) : null;
@@ -840,6 +909,27 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         });
         resizeObserver.observe(container);
 
+        if (hiDpiRef.current) {
+          const resizeToContainer = () => {
+            if (!containerRef.current) return;
+            resizeSession(containerRef.current.clientWidth, Math.max(containerRef.current.clientHeight, 1));
+          };
+          // A media query that stops matching when devicePixelRatio changes; re-armed for the new ratio.
+          const watchRatio = () => {
+            stopScaleWatch();
+            ratioQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+            onRatioChange = () => { watchRatio(); resizeToContainer(); };
+            ratioQuery.addEventListener('change', onRatioChange);
+          };
+          watchRatio();
+          // IronRDP 0.9 sends the connect-time scale without a physical size, which Windows Server 2025
+          // ignores when it reconnects a session left at another scale. Once Display Control is up, say
+          // it again with one. A split layout is negotiated at connect and must not get a single monitor.
+          if (displayScaleRef.current.percent !== 100 && !splitLayoutRef.current) {
+            scaleResendTimer = setTimeout(() => { scaleResendTimer = null; resizeToContainer(); }, SCALE_RESEND_MS);
+          }
+        }
+
         // ── Input event wiring ─────────────────────────────────────────────
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const { InputTransaction, DeviceEvent } = Backend as any;
@@ -1076,6 +1166,7 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         fileTransferProviderRef.current = null;
         resizeObserver?.disconnect();
         if (resizeTimer) clearTimeout(resizeTimer);
+        stopScaleWatch();
         canvas.removeEventListener('mousemove', onMouseMove);
         canvas.removeEventListener('mousedown', onMouseDown);
         canvas.removeEventListener('mouseup', onMouseUp);
@@ -1093,6 +1184,7 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
 
         if (!cancelled) showDisconnect(adminDisconnected ? ADMIN_DISCONNECT_REASON : describeTermination(endReason));
       } catch (err) {
+        stopScaleWatch();
         void browserDrive?.closeAll();
         browserDrive = null;
         setDriveRoot(null);
@@ -1167,6 +1259,7 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
       resizeObserver?.disconnect();
       canvasStyleGuard?.disconnect();
       if (resizeTimer) clearTimeout(resizeTimer);
+      stopScaleWatch();
       // Stop the compositor rAF loop and size observer used for cursor recording
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (mediaRecorderRef.current as any)?._stopRaf?.();
