@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import type { Tab } from '../pages/MainLayout';
 import { getWsTicket } from '../lib/wsTicket';
 import { ADMIN_DISCONNECT_CODE, ADMIN_DISCONNECT_REASON } from '../lib/adminDisconnect';
+import { describeTermination, terminationReason } from '../lib/rdpTermination';
 import { rdpKeyAction } from '../lib/rdpKeyboard';
 import { whenActive } from '../lib/rdpInputGate';
 import { needsCredentialPrompt, toRdpCredentials } from '../lib/rdpCredentials';
@@ -1060,7 +1061,8 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         window.addEventListener('dragleave', onFileDragLeaveActive, false);
         window.addEventListener('drop', onFileDropActive, false);
 
-        await session.run();
+        const termination = await session.run();
+        const endReason = terminationReason(termination);
 
         void browserDrive?.closeAll();
         browserDrive = null;
@@ -1089,7 +1091,7 @@ export function RdpSession({ tab, isActive, onStatusChange, onClose }: RdpSessio
         window.removeEventListener('dragleave', onFileDragLeaveActive);
         window.removeEventListener('drop', onFileDropActive);
 
-        if (!cancelled) showDisconnect(adminDisconnected ? ADMIN_DISCONNECT_REASON : 'The remote session has ended.');
+        if (!cancelled) showDisconnect(adminDisconnected ? ADMIN_DISCONNECT_REASON : describeTermination(endReason));
       } catch (err) {
         void browserDrive?.closeAll();
         browserDrive = null;

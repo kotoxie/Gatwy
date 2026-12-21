@@ -45,7 +45,8 @@ declare module '@devolutions/iron-remote-desktop-rdp' {
   }
 
   export interface SessionTerminationInfo {
-    reason: string;
+    /** Why the session ended, as IronRDP words it; see lib/rdpTermination.ts. */
+    reason(): string;
   }
 
   export interface ClipboardData {
