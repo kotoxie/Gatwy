@@ -5,17 +5,15 @@ import { showToast } from '../../hooks/useToast';
 
 type Tab = 'general' | 'version-check' | 'recordings';
 
+/** The admin General entries in the settings sidebar. */
+export type GlobalTab = 'general' | 'version-check';
+
 function formatBytes(bytes: number): string {
   if (bytes === 0) return '0 B';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   const i = Math.floor(Math.log(bytes) / Math.log(1024));
   return `${(bytes / 1024 ** i).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
 }
-
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'general', label: 'General' },
-  { id: 'version-check', label: 'Version Check' },
-];
 
 // All IANA timezones supported by the runtime (Intl API).
 // UTC is always pinned first since it is the system default and may not be
@@ -47,9 +45,9 @@ export function Toggle({ value, onChange }: { value: boolean; onChange: (v: bool
   );
 }
 
-export function GlobalSettings() {
+export function GlobalSettings({ tab = 'general' }: { tab?: GlobalTab }) {
   const { settings, refresh } = useSettings();
-  const [activeTab, setActiveTab] = useState<Tab>('general');
+  const activeTab = tab as Tab;
 
   // General
   const [appName, setAppName] = useState('Gatwy');
@@ -226,23 +224,6 @@ export function GlobalSettings() {
 
   return (
     <div className="h-full flex flex-col">
-      {/* Tab bar */}
-      <div className="flex border-b border-border mb-6 shrink-0">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setActiveTab(t.id)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
-              activeTab === t.id
-                ? 'border-accent text-accent'
-                : 'border-transparent text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
       {/* General */}
       {activeTab === 'general' && (
         <form onSubmit={handleGeneralSave} className="space-y-4 max-w-lg">

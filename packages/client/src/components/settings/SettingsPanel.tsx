@@ -1,19 +1,18 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, Fragment } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { ToastHost } from '../../hooks/useToast';
 import { ProfileSettings, type ProfileSection } from './ProfileSettings';
 import { CredentialsSettings } from './CredentialsSettings';
 import { SecuritySettings } from './SecuritySettings';
 import { UsersSettings } from './UsersSettings';
-import { AuditTrail } from './AuditTrail';
-import { GlobalSettings } from './GlobalSettings';
-import { SessionsHistory } from './SessionsHistory';
+import { AuditTrail, type AuditTab } from './AuditTrail';
+import { GlobalSettings, type GlobalTab } from './GlobalSettings';
+import { SessionsHistory, type RecordingsTab } from './SessionsHistory';
 import { ActiveSessions } from './ActiveSessions';
 import { AuthProvidersSettings } from './AuthProvidersSettings';
-import { BackupSettings } from './BackupSettings';
+import { BackupSettings, type BackupTab } from './BackupSettings';
 import { RolesSettings } from './RolesSettings';
-
-import { NotificationsSettings } from './NotificationsSettings';
+import { NotificationsSettings, type NotificationsTab } from './NotificationsSettings';
 
 interface SettingsPanelProps {
   isOpen: boolean;
@@ -21,15 +20,29 @@ interface SettingsPanelProps {
   initialSection?: string;
 }
 
-type Section = 'profile' | 'profile-security' | 'profile-ssh' | 'credentials' | 'security' | 'users' | 'audit' | 'global' | 'sessions' | 'authentication' | 'backup' | 'roles' | 'notifications' | 'active-sessions';
+type Section =
+  | 'profile' | 'profile-security' | 'profile-ssh' | 'credentials'
+  | 'global' | 'global-version' | 'active-sessions' | 'security' | 'authentication'
+  | 'sessions-settings' | 'sessions' | 'sessions-commands' | 'sessions-files'
+  | 'audit' | 'audit-siem' | 'users' | 'roles'
+  | 'notifications' | 'notifications-rules' | 'notifications-history'
+  | 'backup' | 'backup-auto';
+
+/** An entry of a submenu: which part of its page it shows, and who may see it beyond the item's own permission. */
+interface NavChild {
+  id: Section;
+  label: string;
+  tab: string;
+  permission?: string;
+}
 
 interface NavItem {
   id: Section;
   label: string;
   permission?: string | string[];
   icon: React.ReactNode;
-  /** Entries shown indented under this one while it or one of them is open; the first is the item itself. */
-  children?: { id: Section; label: string }[];
+  /** Entries shown indented under the item while one of them is open; clicking the item opens the first one visible. */
+  children?: NavChild[];
 }
 
 function UserIcon() {
@@ -160,43 +173,79 @@ const MY_SETTINGS_NAV: NavItem[] = [
   {
     id: 'profile', label: 'Profile', icon: <UserIcon />,
     children: [
-      { id: 'profile', label: 'General' },
-      { id: 'profile-security', label: 'Security' },
-      { id: 'profile-ssh', label: 'SSH Terminal' },
+      { id: 'profile', label: 'General', tab: 'general' },
+      { id: 'profile-security', label: 'Security', tab: 'security' },
+      { id: 'profile-ssh', label: 'SSH Terminal', tab: 'ssh' },
     ],
   },
   { id: 'credentials', label: 'Credentials', icon: <CredentialIcon /> },
 ];
 
 const ADMIN_NAV: NavItem[] = [
-  { id: 'global', label: 'General', icon: <SlidersIcon />, permission: 'settings.manage' },
+  {
+    id: 'global', label: 'General', icon: <SlidersIcon />, permission: 'settings.manage',
+    children: [
+      { id: 'global', label: 'General', tab: 'general' },
+      { id: 'global-version', label: 'Version Check', tab: 'version-check' },
+    ],
+  },
   { id: 'active-sessions', label: 'Active Sessions', icon: <UsersIcon />, permission: 'sessions.view_active' },
   { id: 'security', label: 'Security', icon: <ShieldIcon />, permission: 'settings.security' },
   { id: 'authentication', label: 'Authentication', icon: <KeyIcon />, permission: 'settings.auth_providers' },
-  { id: 'sessions', label: 'Recordings', icon: <HistoryIcon />, permission: ['sessions.view_any', 'sessions.view_own'] },
-  { id: 'audit', label: 'Audit', icon: <ListIcon />, permission: ['audit.view_any', 'audit.view_own'] },
+  {
+    id: 'sessions', label: 'Recordings', icon: <HistoryIcon />, permission: ['sessions.view_any', 'sessions.view_own'],
+    children: [
+      // Retention settings need settings.manage; saving them would fail without it.
+      { id: 'sessions-settings', label: 'Settings', tab: 'settings', permission: 'settings.manage' },
+      { id: 'sessions', label: 'Terminal Recordings', tab: 'recordings' },
+      { id: 'sessions-commands', label: 'Command Search', tab: 'command-search' },
+      { id: 'sessions-files', label: 'File Activity', tab: 'file-activity' },
+    ],
+  },
+  {
+    id: 'audit', label: 'Audit', icon: <ListIcon />, permission: ['audit.view_any', 'audit.view_own'],
+    children: [
+      { id: 'audit', label: 'Audit Log', tab: 'log' },
+      { id: 'audit-siem', label: 'SIEM Forwarding', tab: 'siem', permission: 'settings.manage' },
+    ],
+  },
   { id: 'users', label: 'Users', icon: <UsersIcon />, permission: 'users.manage' },
   { id: 'roles', label: 'Roles', icon: <RolesIcon />, permission: 'roles.manage' },
-  { id: 'notifications', label: 'Notifications', icon: <BellIcon />, permission: 'settings.notifications' },
-  { id: 'backup', label: 'Backup & Restore', icon: <ArchiveIcon />, permission: 'settings.backup' },
+  {
+    id: 'notifications', label: 'Notifications', icon: <BellIcon />, permission: 'settings.notifications',
+    children: [
+      { id: 'notifications', label: 'Configuration', tab: 'config' },
+      { id: 'notifications-rules', label: 'Rules', tab: 'rules' },
+      { id: 'notifications-history', label: 'History', tab: 'history' },
+    ],
+  },
+  {
+    id: 'backup', label: 'Backup & Restore', icon: <ArchiveIcon />, permission: 'settings.backup',
+    children: [
+      { id: 'backup', label: 'Manual Backup', tab: 'manual' },
+      { id: 'backup-auto', label: 'Auto Backup', tab: 'auto' },
+    ],
+  },
 ];
 
 // Combine for validation
 const ALL_NAV: NavItem[] = [...MY_SETTINGS_NAV, ...ADMIN_NAV];
 const ALL_SECTIONS: Section[] = ALL_NAV.flatMap((n) => [n.id, ...(n.children ?? []).map((c) => c.id)]);
 
-/** The Profile page section each profile entry shows. */
-const PROFILE_SECTIONS: Partial<Record<Section, ProfileSection>> = {
-  'profile': 'general',
-  'profile-security': 'security',
-  'profile-ssh': 'ssh',
-};
+/** The item a section belongs to (itself for an item without a submenu), and the submenu entry if any. */
+function locate(section: Section): { item: NavItem | undefined; child: NavChild | undefined } {
+  for (const item of ALL_NAV) {
+    const child = item.children?.find((c) => c.id === section);
+    if (child) return { item, child };
+    if (item.id === section) return { item, child: undefined };
+  }
+  return { item: undefined, child: undefined };
+}
 
-const NAV_LABEL_MAP: Record<Section, string> = {
+/** Page titles of the items; a submenu entry adds its own label after its item's. */
+const NAV_LABEL_MAP: Partial<Record<Section, string>> = {
   'notifications': 'Notifications',
-  'profile': 'Profile › General',
-  'profile-security': 'Profile › Security',
-  'profile-ssh': 'Profile › SSH Terminal',
+  'profile': 'Profile',
   'credentials': 'Credentials',
   'security': 'Security',
   'users': 'Users',
@@ -233,6 +282,23 @@ export function SettingsPanel({ isOpen, onClose, initialSection }: SettingsPanel
     }
   }, [initialSection]);
 
+  // A closed item's entries, shown beside it while it is hovered.
+  const [flyout, setFlyout] = useState<{ id: Section; top: number; left: number } | null>(null);
+  const flyoutCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const keepFlyout = () => {
+    if (flyoutCloseTimer.current) { clearTimeout(flyoutCloseTimer.current); flyoutCloseTimer.current = null; }
+  };
+  // A short delay lets the pointer cross the gap from the item to the flyout.
+  const closeFlyoutSoon = () => {
+    keepFlyout();
+    flyoutCloseTimer.current = setTimeout(() => setFlyout(null), 150);
+  };
+  useEffect(() => keepFlyout, []);
+  useEffect(() => { if (!isOpen) setFlyout(null); }, [isOpen]);
+
+  const visibleChildren = (item: NavItem) => (item.children ?? []).filter((c) => !c.permission || hasPerm(c.permission));
+  const go = (section: Section) => { keepFlyout(); setFlyout(null); setActiveSection(section); };
+
   // Close on Escape
   useEffect(() => {
     if (!isOpen) return;
@@ -243,29 +309,46 @@ export function SettingsPanel({ isOpen, onClose, initialSection }: SettingsPanel
 
   if (!isOpen) return null;
 
-  function NavButton({ item }: { item: NavItem }) {
-    const children = item.children ?? [];
-    // The submenu shows only while the item or one of its entries is open.
-    const open = children.some((c) => c.id === activeSection);
+  function renderNavItem(item: NavItem) {
+    const children = visibleChildren(item);
+    // A single entry needs no submenu: the item opens it directly.
+    const hasSubmenu = children.length > 1;
+    // The submenu shows inline only while one of its entries is open.
+    const open = hasSubmenu && children.some((c) => c.id === activeSection);
+    const target = children[0]?.id ?? item.id;
+    const selected = hasSubmenu ? false : activeSection === item.id || children.some((c) => c.id === activeSection);
     return (
       <>
         <button
-          onClick={() => setActiveSection(item.id)}
+          onClick={() => go(target)}
+          onMouseEnter={hasSubmenu && !open ? (e) => {
+            keepFlyout();
+            const r = e.currentTarget.getBoundingClientRect();
+            setFlyout({ id: item.id, top: r.top, left: r.right });
+          } : undefined}
+          onMouseLeave={hasSubmenu && !open ? closeFlyoutSoon : undefined}
+          aria-expanded={hasSubmenu ? open : undefined}
           className={`w-full flex items-center gap-2.5 px-4 py-2.5 text-sm transition-colors text-left ${
             open
               ? 'text-text-primary font-medium hover:bg-surface-hover'
-              : activeSection === item.id
+              : selected
                 ? 'bg-accent/10 text-accent font-medium'
                 : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'
           }`}
         >
           <span className="shrink-0">{item.icon}</span>
-          <span>{item.label}</span>
+          <span className="flex-1">{item.label}</span>
+          {hasSubmenu && (
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+              className={`shrink-0 opacity-50 transition-transform ${open ? 'rotate-90' : ''}`}>
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+          )}
         </button>
         {open && children.map((child) => (
           <button
             key={child.id}
-            onClick={() => setActiveSection(child.id)}
+            onClick={() => go(child.id)}
             className={`w-full flex items-center pl-11 pr-4 py-2 text-[13px] transition-colors text-left ${
               activeSection === child.id
                 ? 'bg-accent/10 text-accent font-medium'
@@ -278,6 +361,17 @@ export function SettingsPanel({ isOpen, onClose, initialSection }: SettingsPanel
       </>
     );
   }
+
+  // Fixed to the window: the sidebar scrolls, so anything sticking out of it would be clipped.
+  const flyoutItem = flyout ? ALL_NAV.find((n) => n.id === flyout.id) : undefined;
+  const flyoutEntries = flyoutItem ? visibleChildren(flyoutItem) : [];
+
+  const { item: currentItem, child: currentChild } = locate(activeSection);
+  const sectionTitle = currentItem && currentChild && visibleChildren(currentItem).length > 1
+    ? `${currentItem.label} › ${currentChild.label}`
+    : NAV_LABEL_MAP[currentItem?.id ?? activeSection] ?? '';
+  const group = currentItem?.id;
+  const tab = currentChild?.tab;
 
   return (
     <div className="fixed inset-x-0 top-12 bottom-0 z-40 flex">
@@ -300,9 +394,7 @@ export function SettingsPanel({ isOpen, onClose, initialSection }: SettingsPanel
             <div className="px-4 pt-2 pb-1">
               <span className="text-[10px] font-semibold uppercase tracking-widest text-text-secondary/60">My Settings</span>
             </div>
-            {MY_SETTINGS_NAV.map((item) => (
-              <NavButton key={item.id} item={item} />
-            ))}
+            {MY_SETTINGS_NAV.map((item) => <Fragment key={item.id}>{renderNavItem(item)}</Fragment>)}
 
             {/* Administration section — permission-gated */}
             {hasAnyAdminPerm && (
@@ -310,12 +402,33 @@ export function SettingsPanel({ isOpen, onClose, initialSection }: SettingsPanel
                 <div className="px-4 pt-4 pb-1">
                   <span className="text-[10px] font-semibold uppercase tracking-widest text-text-secondary/60">Administration</span>
                 </div>
-                {visibleAdminNav.map((item) => (
-                  <NavButton key={item.id} item={item} />
-                ))}
+                {visibleAdminNav.map((item) => <Fragment key={item.id}>{renderNavItem(item)}</Fragment>)}
               </>
             )}
           </nav>
+          {flyout && flyoutEntries.length > 0 && (
+            <div
+              role="menu"
+              onMouseEnter={keepFlyout}
+              onMouseLeave={closeFlyoutSoon}
+              style={{ top: flyout.top, left: flyout.left + 4 }}
+              className="fixed z-50 min-w-44 py-1 bg-surface border border-border rounded-lg shadow-xl"
+            >
+              <div className="px-3 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-widest text-text-secondary/60">
+                {flyoutItem?.label}
+              </div>
+              {flyoutEntries.map((child) => (
+                <button
+                  key={child.id}
+                  role="menuitem"
+                  onClick={() => go(child.id)}
+                  className="w-full text-left px-3 py-1.5 text-[13px] text-text-secondary hover:bg-surface-hover hover:text-text-primary"
+                >
+                  {child.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Main content */}
@@ -323,7 +436,7 @@ export function SettingsPanel({ isOpen, onClose, initialSection }: SettingsPanel
           {/* Header with close button */}
           <div className="h-12 flex items-center justify-between px-6 border-b border-border shrink-0">
             <span className="text-sm font-semibold text-text-primary">
-              {NAV_LABEL_MAP[activeSection]}
+              {sectionTitle}
             </span>
             <div className="flex items-center gap-1">
               <button
@@ -356,18 +469,19 @@ export function SettingsPanel({ isOpen, onClose, initialSection }: SettingsPanel
 
           {/* Content */}
           <div className="flex-1 overflow-y-auto p-6">
-            {PROFILE_SECTIONS[activeSection] && <ProfileSettings section={PROFILE_SECTIONS[activeSection]!} />}
-            {activeSection === 'credentials' && <CredentialsSettings />}
-            {activeSection === 'security' && hasPerm('settings.security') && <SecuritySettings />}
-            {activeSection === 'authentication' && hasPerm('settings.auth_providers') && <AuthProvidersSettings />}
-            {activeSection === 'users' && hasPerm('users.manage') && <UsersSettings />}
-            {activeSection === 'audit' && (hasPerm('audit.view_any') || hasPerm('audit.view_own')) && <AuditTrail />}
-            {activeSection === 'global' && hasPerm('settings.manage') && <GlobalSettings />}
-            {activeSection === 'sessions' && (hasPerm('sessions.view_any') || hasPerm('sessions.view_own')) && <SessionsHistory />}
-            {activeSection === 'active-sessions' && hasPerm('sessions.view_active') && <ActiveSessions />}
-            {activeSection === 'backup' && hasPerm('settings.backup') && <BackupSettings />}
-            {activeSection === 'roles' && hasPerm('roles.manage') && <RolesSettings />}
-            {activeSection === 'notifications' && hasPerm('settings.notifications') && <NotificationsSettings />}
+            {/* One element per item, so moving between its submenu entries keeps the page and its state. */}
+            {group === 'profile' && <ProfileSettings section={tab as ProfileSection} />}
+            {group === 'credentials' && <CredentialsSettings />}
+            {group === 'security' && hasPerm('settings.security') && <SecuritySettings />}
+            {group === 'authentication' && hasPerm('settings.auth_providers') && <AuthProvidersSettings />}
+            {group === 'users' && hasPerm('users.manage') && <UsersSettings />}
+            {group === 'audit' && (hasPerm('audit.view_any') || hasPerm('audit.view_own')) && <AuditTrail tab={tab as AuditTab} />}
+            {group === 'global' && hasPerm('settings.manage') && <GlobalSettings tab={tab as GlobalTab} />}
+            {group === 'sessions' && (hasPerm('sessions.view_any') || hasPerm('sessions.view_own')) && <SessionsHistory tab={tab as RecordingsTab} />}
+            {group === 'active-sessions' && hasPerm('sessions.view_active') && <ActiveSessions />}
+            {group === 'backup' && hasPerm('settings.backup') && <BackupSettings tab={tab as BackupTab} />}
+            {group === 'roles' && hasPerm('roles.manage') && <RolesSettings />}
+            {group === 'notifications' && hasPerm('settings.notifications') && <NotificationsSettings tab={tab as NotificationsTab} />}
           </div>
         </div>
       </div>

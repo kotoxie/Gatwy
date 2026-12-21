@@ -47,7 +47,7 @@ interface AutoHistoryResponse {
   pageSize: number;
 }
 
-type Tab = 'manual' | 'auto';
+export type BackupTab = 'manual' | 'auto';
 const HISTORY_PAGE_SIZE = 10;
 
 function fmtBytes(b: number): string {
@@ -80,29 +80,9 @@ function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean
   );
 }
 
-export function BackupSettings() {
-  const [tab, setTab] = useState<Tab>('manual');
-
-  return (
-    <div className="space-y-5">
-      <div className="flex border-b border-border">
-        <button
-          onClick={() => setTab('manual')}
-          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${tab === 'manual' ? 'border-accent text-accent' : 'border-transparent text-text-secondary hover:text-text-primary'}`}
-        >
-          Manual Backup
-        </button>
-        <button
-          onClick={() => setTab('auto')}
-          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${tab === 'auto' ? 'border-accent text-accent' : 'border-transparent text-text-secondary hover:text-text-primary'}`}
-        >
-          Auto Backup
-        </button>
-      </div>
-
-      {tab === 'manual' ? <ManualBackupTab /> : <AutoBackupTab />}
-    </div>
-  );
+/** The Backup & Restore entries in the settings sidebar. */
+export function BackupSettings({ tab = 'manual' }: { tab?: BackupTab }) {
+  return tab === 'manual' ? <ManualBackupTab /> : <AutoBackupTab />;
 }
 
 function ManualBackupTab() {
