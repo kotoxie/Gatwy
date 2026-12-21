@@ -1,9 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { ToastHost } from '../../hooks/useToast';
-import { ProfileSettings } from './ProfileSettings';
-import { GeneralSettings } from './GeneralSettings';
-import { SshPrefsSettings } from './SshPrefsSettings';
+import { ProfileSettings, type ProfileSection } from './ProfileSettings';
 import { CredentialsSettings } from './CredentialsSettings';
 import { SecuritySettings } from './SecuritySettings';
 import { UsersSettings } from './UsersSettings';
@@ -23,13 +21,15 @@ interface SettingsPanelProps {
   initialSection?: string;
 }
 
-type Section = 'profile' | 'general' | 'ssh-prefs' | 'credentials' | 'security' | 'users' | 'audit' | 'global' | 'sessions' | 'authentication' | 'backup' | 'roles' | 'notifications' | 'active-sessions';
+type Section = 'profile' | 'profile-security' | 'profile-ssh' | 'credentials' | 'security' | 'users' | 'audit' | 'global' | 'sessions' | 'authentication' | 'backup' | 'roles' | 'notifications' | 'active-sessions';
 
 interface NavItem {
   id: Section;
   label: string;
   permission?: string | string[];
   icon: React.ReactNode;
+  /** Entries shown indented under this one while it or one of them is open; the first is the item itself. */
+  children?: { id: Section; label: string }[];
 }
 
 function UserIcon() {
@@ -37,15 +37,6 @@ function UserIcon() {
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
       <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
       <circle cx="12" cy="7" r="4" />
-    </svg>
-  );
-}
-
-function TerminalIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-      <polyline points="4 17 10 11 4 5" />
-      <line x1="12" y1="19" x2="20" y2="19" />
     </svg>
   );
 }
@@ -166,9 +157,14 @@ function CredentialIcon() {
 }
 
 const MY_SETTINGS_NAV: NavItem[] = [
-  { id: 'profile', label: 'Profile', icon: <UserIcon /> },
-  { id: 'general', label: 'General', icon: <SlidersIcon /> },
-  { id: 'ssh-prefs', label: 'SSH Terminal', icon: <TerminalIcon /> },
+  {
+    id: 'profile', label: 'Profile', icon: <UserIcon />,
+    children: [
+      { id: 'profile', label: 'General' },
+      { id: 'profile-security', label: 'Security' },
+      { id: 'profile-ssh', label: 'SSH Terminal' },
+    ],
+  },
   { id: 'credentials', label: 'Credentials', icon: <CredentialIcon /> },
 ];
 
@@ -187,12 +183,20 @@ const ADMIN_NAV: NavItem[] = [
 
 // Combine for validation
 const ALL_NAV: NavItem[] = [...MY_SETTINGS_NAV, ...ADMIN_NAV];
+const ALL_SECTIONS: Section[] = ALL_NAV.flatMap((n) => [n.id, ...(n.children ?? []).map((c) => c.id)]);
+
+/** The Profile page section each profile entry shows. */
+const PROFILE_SECTIONS: Partial<Record<Section, ProfileSection>> = {
+  'profile': 'general',
+  'profile-security': 'security',
+  'profile-ssh': 'ssh',
+};
 
 const NAV_LABEL_MAP: Record<Section, string> = {
   'notifications': 'Notifications',
-  'profile': 'Profile',
-  'general': 'General',
-  'ssh-prefs': 'SSH Terminal',
+  'profile': 'Profile › General',
+  'profile-security': 'Profile › Security',
+  'profile-ssh': 'Profile › SSH Terminal',
   'credentials': 'Credentials',
   'security': 'Security',
   'users': 'Users',
@@ -217,14 +221,14 @@ export function SettingsPanel({ isOpen, onClose, initialSection }: SettingsPanel
   const hasAnyAdminPerm = visibleAdminNav.length > 0;
   const [expanded, setExpanded] = useState(false);
   const [activeSection, setActiveSection] = useState<Section>(() => {
-    if (initialSection && ALL_NAV.some((n) => n.id === initialSection)) {
+    if (initialSection && ALL_SECTIONS.includes(initialSection as Section)) {
       return initialSection as Section;
     }
     return 'profile';
   });
 
   useEffect(() => {
-    if (initialSection && ALL_NAV.some((n) => n.id === initialSection)) {
+    if (initialSection && ALL_SECTIONS.includes(initialSection as Section)) {
       setActiveSection(initialSection as Section);
     }
   }, [initialSection]);
@@ -240,19 +244,38 @@ export function SettingsPanel({ isOpen, onClose, initialSection }: SettingsPanel
   if (!isOpen) return null;
 
   function NavButton({ item }: { item: NavItem }) {
+    const children = item.children ?? [];
+    // The submenu shows only while the item or one of its entries is open.
+    const open = children.some((c) => c.id === activeSection);
     return (
-      <button
-        key={item.id}
-        onClick={() => setActiveSection(item.id)}
-        className={`w-full flex items-center gap-2.5 px-4 py-2.5 text-sm transition-colors text-left ${
-          activeSection === item.id
-            ? 'bg-accent/10 text-accent font-medium'
-            : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'
-        }`}
-      >
-        <span className="shrink-0">{item.icon}</span>
-        <span>{item.label}</span>
-      </button>
+      <>
+        <button
+          onClick={() => setActiveSection(item.id)}
+          className={`w-full flex items-center gap-2.5 px-4 py-2.5 text-sm transition-colors text-left ${
+            open
+              ? 'text-text-primary font-medium hover:bg-surface-hover'
+              : activeSection === item.id
+                ? 'bg-accent/10 text-accent font-medium'
+                : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'
+          }`}
+        >
+          <span className="shrink-0">{item.icon}</span>
+          <span>{item.label}</span>
+        </button>
+        {open && children.map((child) => (
+          <button
+            key={child.id}
+            onClick={() => setActiveSection(child.id)}
+            className={`w-full flex items-center pl-11 pr-4 py-2 text-[13px] transition-colors text-left ${
+              activeSection === child.id
+                ? 'bg-accent/10 text-accent font-medium'
+                : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'
+            }`}
+          >
+            {child.label}
+          </button>
+        ))}
+      </>
     );
   }
 
@@ -333,9 +356,7 @@ export function SettingsPanel({ isOpen, onClose, initialSection }: SettingsPanel
 
           {/* Content */}
           <div className="flex-1 overflow-y-auto p-6">
-            {activeSection === 'profile' && <ProfileSettings />}
-            {activeSection === 'general' && <GeneralSettings />}
-            {activeSection === 'ssh-prefs' && <SshPrefsSettings />}
+            {PROFILE_SECTIONS[activeSection] && <ProfileSettings section={PROFILE_SECTIONS[activeSection]!} />}
             {activeSection === 'credentials' && <CredentialsSettings />}
             {activeSection === 'security' && hasPerm('settings.security') && <SecuritySettings />}
             {activeSection === 'authentication' && hasPerm('settings.auth_providers') && <AuthProvidersSettings />}

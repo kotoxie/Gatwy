@@ -12,7 +12,7 @@ const DEFAULTS: GeneralPrefs = {
 let cache: GeneralPrefs | null = null;
 const subs = new Set<() => void>();
 
-/** Called by GeneralSettings after saving so other mounted consumers (e.g. MainLayout) pick up the change. */
+/** Called by KeyboardShortcutsSettings after saving so other mounted consumers (e.g. MainLayout) pick up the change. */
 export function invalidateGeneralPrefs() {
   cache = null;
   subs.forEach((f) => f());

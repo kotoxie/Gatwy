@@ -56,7 +56,7 @@ function Select<T extends string>({
     <select
       value={value}
       onChange={(e) => onChange(e.target.value as T)}
-      className={`px-3 py-2 bg-surface border border-border rounded text-text-primary focus:outline-none focus:ring-2 focus:ring-accent text-sm ${className}`}
+      className={`px-3 py-1.5 bg-surface border border-border rounded text-text-primary focus:outline-none focus:ring-2 focus:ring-accent text-sm ${className}`}
     >
       {options.map((o) => (
         <option key={o.value} value={o.value}>
@@ -239,16 +239,16 @@ export function SshPrefsSettings() {
     <div className="h-full flex flex-col">
       <form onSubmit={handleSave} className="flex gap-8 flex-1 min-h-0">
         {/* Left: controls */}
-        <div className="flex flex-col gap-5 w-72 shrink-0 overflow-y-auto pr-2">
+        <div className="flex flex-col gap-4 w-72 shrink-0 overflow-y-auto pr-2">
           <section>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-text-secondary mb-3">Font</h3>
-            <div className="space-y-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-text-secondary mb-2">Font</h3>
+            <div className="grid grid-cols-[1fr_5.5rem] gap-2">
               <div>
-                <label className="block text-sm font-medium text-text-secondary mb-1">Font Family</label>
+                <label className="block text-sm font-medium text-text-secondary mb-1">Family</label>
                 <select
                   value={fontFamilyKey}
                   onChange={(e) => setFontFamilyKey(e.target.value as FontFamilyKey)}
-                  className="w-full px-3 py-2 bg-surface border border-border rounded text-text-primary focus:outline-none focus:ring-2 focus:ring-accent text-sm"
+                  className="w-full px-3 py-1.5 bg-surface border border-border rounded text-text-primary focus:outline-none focus:ring-2 focus:ring-accent text-sm"
                 >
                   {FONT_FAMILIES.map((f) => (
                     <option key={f.key} value={f.key}>{f.label}</option>
@@ -256,7 +256,7 @@ export function SshPrefsSettings() {
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-text-secondary mb-1">Font Size</label>
+                <label className="block text-sm font-medium text-text-secondary mb-1">Size</label>
                 <Select
                   value={fontSize}
                   onChange={setFontSize}
@@ -268,30 +268,27 @@ export function SshPrefsSettings() {
           </section>
 
           <section>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-text-secondary mb-3">Cursor</h3>
-            <div className="space-y-3">
-              <div>
-                <label className="block text-sm font-medium text-text-secondary mb-1">Cursor Style</label>
-                <Select
-                  value={cursorStyle}
-                  onChange={setCursorStyle}
-                  options={[
-                    { value: 'block', label: 'Block' },
-                    { value: 'underline', label: 'Underline' },
-                    { value: 'bar', label: 'Bar' },
-                  ]}
-                  className="w-full"
-                />
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium text-text-secondary">Cursor Blinking</span>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-text-secondary mb-2">Cursor</h3>
+            <div className="flex items-center gap-3">
+              <Select
+                value={cursorStyle}
+                onChange={setCursorStyle}
+                options={[
+                  { value: 'block', label: 'Block' },
+                  { value: 'underline', label: 'Underline' },
+                  { value: 'bar', label: 'Bar' },
+                ]}
+                className="flex-1 min-w-0"
+              />
+              <label className="flex items-center gap-2 text-sm font-medium text-text-secondary shrink-0">
+                Blinking
                 <Toggle value={cursorBlink} onChange={setCursorBlink} />
-              </div>
+              </label>
             </div>
           </section>
 
           <section>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-text-secondary mb-3">Theme</h3>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-text-secondary mb-2">Theme</h3>
             <Select
               value={theme}
               onChange={setTheme}
@@ -301,7 +298,7 @@ export function SshPrefsSettings() {
           </section>
 
           <section>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-text-secondary mb-3">Monitoring</h3>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-text-secondary mb-2">Monitoring</h3>
             <div className="flex items-center justify-between gap-3">
               <div>
                 <span className="text-sm font-medium text-text-secondary">Server stats footer</span>
@@ -312,25 +309,26 @@ export function SshPrefsSettings() {
           </section>
 
           <section>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-text-secondary mb-3">Advanced</h3>
-            <div>
-              <label className="block text-sm font-medium text-text-secondary mb-1">Scrollback Lines</label>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-text-secondary mb-2">Advanced</h3>
+            <div className="flex items-center justify-between gap-3">
+              <label htmlFor="ssh-scrollback" className="text-sm font-medium text-text-secondary">Scrollback lines</label>
               <input
+                id="ssh-scrollback"
                 type="number"
                 min="100"
                 max="100000"
                 value={scrollback}
                 onChange={(e) => setScrollback(e.target.value)}
-                className="w-full px-3 py-2 bg-surface border border-border rounded text-text-primary focus:outline-none focus:ring-2 focus:ring-accent text-sm"
+                className="w-28 px-3 py-1.5 bg-surface border border-border rounded text-text-primary focus:outline-none focus:ring-2 focus:ring-accent text-sm"
               />
             </div>
           </section>
 
-          <div>
+          <div className="grid grid-cols-2 gap-2">
             <button
               type="submit"
               disabled={saving}
-              className="px-4 py-2 bg-accent text-white rounded hover:bg-accent-hover disabled:opacity-50 text-sm font-medium w-full"
+              className="px-4 py-2 bg-accent text-white rounded hover:bg-accent-hover disabled:opacity-50 text-sm font-medium"
             >
               {saving ? 'Saving...' : 'Save'}
             </button>
@@ -365,9 +363,10 @@ export function SshPrefsSettings() {
                   setSaving(false);
                 }
               }}
-              className="px-4 py-2 bg-surface-hover border border-border text-text-secondary rounded hover:text-text-primary disabled:opacity-50 text-sm w-full mt-2"
+              title="Reset to the global defaults"
+              className="px-4 py-2 bg-surface-hover border border-border text-text-secondary rounded hover:text-text-primary disabled:opacity-50 text-sm"
             >
-              Reset to Defaults
+              Reset
             </button>
           </div>
         </div>

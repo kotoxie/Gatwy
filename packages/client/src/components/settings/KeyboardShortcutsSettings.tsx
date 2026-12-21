@@ -20,7 +20,8 @@ function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) =>
   );
 }
 
-export function GeneralSettings() {
+/** The keyboard shortcut preferences, shown on the Profile tab of the profile page. */
+export function KeyboardShortcutsSettings() {
   const [commandPaletteShortcut, setCommandPaletteShortcut] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -58,9 +59,9 @@ export function GeneralSettings() {
   }
 
   return (
-    <form onSubmit={handleSave} className="space-y-4 max-w-lg">
+    <form onSubmit={handleSave} className="space-y-4">
       <section>
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-text-secondary mb-3">Keyboard Shortcuts</h3>
+        <h2 className="text-base font-semibold text-text-primary mb-2">Keyboard Shortcuts</h2>
         <div className="flex items-center justify-between py-2">
           <div>
             <div className="text-sm text-text-primary">Command palette (Ctrl/Cmd+K)</div>
