@@ -24,13 +24,42 @@ jobs:
         with:
           fetch-depth: 0
 
+      # Decide what this tag push may touch. Pushing an old tag again (a history rewrite,
+      # a re-tag) must not rebuild its image, rewrite its notes, or move "latest" back.
+      - name: Decide release channel
+        id: channel
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          CURRENT="${GITHUB_REF_NAME}"
+
+          if gh release view "$CURRENT" >/dev/null 2>&1; then
+            echo "::notice::Release $CURRENT already exists; skipping the image build and the release."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          # "latest" (image tag and GitHub release badge) follows the highest stable version only
+          LATEST=false
+          if [[ "$CURRENT" != *-* ]]; then
+            HIGHEST=$(git tag -l | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)
+            [ "$CURRENT" = "$HIGHEST" ] && LATEST=true
+          fi
+          echo "latest=$LATEST" >> "$GITHUB_OUTPUT"
+          echo "Tag $CURRENT: latest=$LATEST"
+
       - name: Set up QEMU
+        if: steps.channel.outputs.skip != 'true'
         uses: docker/setup-qemu-action@v3
 
       - name: Set up Docker Buildx
+        if: steps.channel.outputs.skip != 'true'
         uses: docker/setup-buildx-action@v3
 
       - name: Log in to GitHub Container Registry
+        if: steps.channel.outputs.skip != 'true'
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
@@ -38,15 +67,17 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Extract metadata
+        if: steps.channel.outputs.skip != 'true'
         id: meta
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
             type=ref,event=tag
-            type=raw,value=latest
+            type=raw,value=latest,enable=${{ steps.channel.outputs.latest }}
 
       - name: Build and push image
+        if: steps.channel.outputs.skip != 'true'
         id: build
         uses: docker/build-push-action@v6
         with:
@@ -60,6 +91,7 @@ jobs:
           provenance: false
 
       - name: Build release notes
+        if: steps.channel.outputs.skip != 'true'
         id: notes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -69,15 +101,14 @@ jobs:
           VERSION="${{ github.ref_name }}"
           VERSION="${VERSION#v}"
 
-          # Find the previous semver tag (strip optional v-prefix for correct sorting)
+          # The previous release is the closest stable tag below this one (for a pre-release
+          # such as 1.4.0-rc1, the closest stable tag below 1.4.0)
           CURRENT="${{ github.ref_name }}"
           CURRENT_BARE="${CURRENT#v}"
-          PREV=$(git tag -l | grep -E '^[0-9]+\.[0-9]+\.[0-9]+' | sort -t. -k1,1nr -k2,2nr -k3,3nr | while read -r t; do
-            if [ "$t" != "$CURRENT_BARE" ]; then
-              echo "$t"
-              break
-            fi
-          done)
+          BASE="${CURRENT_BARE%%-*}"
+          PREV=$( { git tag -l | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$'; echo "$BASE"; } \
+            | sort -u -t. -k1,1n -k2,2n -k3,3n \
+            | awk -v b="$BASE" '$0 == b { print p; exit } { p = $0 }')
           if [ -z "$PREV" ]; then
             RANGE="${{ github.ref_name }}"
           else
@@ -204,8 +235,10 @@ jobs:
           echo "${EOF_MARKER}" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release
+        if: steps.channel.outputs.skip != 'true'
         uses: softprops/action-gh-release@v2
         with:
           name: ${{ steps.notes.outputs.version }}
           prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ steps.channel.outputs.latest }}
           body: ${{ steps.notes.outputs.body }}
